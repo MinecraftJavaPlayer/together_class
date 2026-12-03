@@ -20,6 +20,9 @@ export interface RealtimeBattleRoom {
   player2: BattleRoomPlayer | null;
   player1Score: number;
   player2Score: number;
+  player1Hp: number;
+  player2Hp: number;
+  currentTurnPlayerId: string;
   player1AnsweredQ: boolean;
   player2AnsweredQ: boolean;
   currentQuestionIndex: number;
@@ -115,6 +118,10 @@ export function joinRealtimeMatchmaking(
     // Join existing real player's room as Player 2!
     waitingRoom.player2 = me;
     waitingRoom.status = 'in_progress';
+    waitingRoom.player1Hp = 100;
+    waitingRoom.player2Hp = 100;
+    // Randomly decide who attacks first (50/50)
+    waitingRoom.currentTurnPlayerId = Math.random() < 0.5 ? waitingRoom.player1.id : me.id;
     waitingRoom.updatedAt = Date.now();
 
     const updatedRooms = rooms.map((r) => (r.roomId === waitingRoom.roomId ? waitingRoom : r));
@@ -129,10 +136,9 @@ export function joinRealtimeMatchmaking(
     return { room: waitingRoom, isHost: false };
   }
 
-  // Helper to pick 5 random question IDs (from 1 to 30)
+  // Helper to shuffle all 30 question IDs (from 1 to 30) so 1-minute turn battle never runs out
   const randomQIds = Array.from({ length: 30 }, (_, i) => i + 1)
-    .sort(() => Math.random() - 0.5)
-    .slice(0, 5);
+    .sort(() => Math.random() - 0.5);
 
   // 2. Create a new waiting room as Host (Player 1)
   const newRoom: RealtimeBattleRoom = {
@@ -143,6 +149,9 @@ export function joinRealtimeMatchmaking(
     player2: null,
     player1Score: 0,
     player2Score: 0,
+    player1Hp: 100,
+    player2Hp: 100,
+    currentTurnPlayerId: me.id,
     player1AnsweredQ: false,
     player2AnsweredQ: false,
     currentQuestionIndex: 0,
@@ -260,4 +269,68 @@ export function submitRealtimeAnswer(
   });
 
   return room;
+}
+
+/**
+ * Submit a Turn-Based HP Battle Attack & Sync Real-Time HP/Turn across tabs
+ */
+export function submitRealtimeTurnAttack(
+  roomId: string,
+  attackerId: string,
+  isCorrect: boolean,
+  isCrit: boolean,
+  damage: number
+): RealtimeBattleRoom | null {
+  const rooms = getActiveBattleRooms();
+  const room = rooms.find((r) => r.roomId === roomId);
+  if (!room) return null;
+
+  const isPlayer1Attacker = room.player1.id === attackerId;
+
+  if (isPlayer1Attacker) {
+    room.player2Hp = Math.max(0, (room.player2Hp ?? 100) - damage);
+    if (room.player2) {
+      room.currentTurnPlayerId = room.player2.id;
+    }
+  } else if (room.player2 && room.player2.id === attackerId) {
+    room.player1Hp = Math.max(0, (room.player1Hp ?? 100) - damage);
+    room.currentTurnPlayerId = room.player1.id;
+  }
+
+  room.currentQuestionIndex = (room.currentQuestionIndex + 1) % Math.max(1, room.questionIds.length);
+  room.updatedAt = Date.now();
+
+  if (room.player1Hp <= 0 || room.player2Hp <= 0) {
+    room.status = 'finished';
+  }
+
+  saveActiveBattleRooms(rooms);
+
+  broadcastBattleEvent({
+    type: 'TURN_ATTACK',
+    roomId,
+    attackerId,
+    isCorrect,
+    isCrit,
+    damage,
+    room,
+  });
+
+  return room;
+}
+
+/**
+ * Broadcast final tiebreaker / timeout winner in P2P match
+ */
+export function broadcastBattleTimeoutWinner(
+  roomId: string,
+  winnerId: string,
+  wasRandomTiebreak: boolean
+): void {
+  broadcastBattleEvent({
+    type: 'MATCH_TIMEOUT_WINNER',
+    roomId,
+    winnerId,
+    wasRandomTiebreak,
+  });
 }

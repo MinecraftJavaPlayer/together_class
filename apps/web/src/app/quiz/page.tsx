@@ -8,32 +8,22 @@ import {
   getShuffledEvaluationQuiz,
   QuizQuestion,
   getUserRank,
-  calculateQuizPoints,
   getCurrentUser,
-  addPointsToCurrentUser,
-  applyPlacementResult,
   isAllLearningCompleted,
   markModuleCompleted,
   UserProfile,
-  RankTier,
-  RANK_TIERS,
-  UNRANKED_TIER,
-  getRankByPoints,
   playCorrectSound,
   playWrongSound,
 } from '@dahamkke/shared';
 import { SidebarNav } from '../components/SidebarNav';
 import { RankSVGIcon } from '../components/RankSVGIcon';
-import { RankResultOverlay } from '../components/RankResultOverlay';
 
 export default function WebEvaluationQuizPage() {
   const router = useRouter();
   const [currentUser, setCurrentUser] = useState<UserProfile>(getCurrentUser());
   const [forceUnlock, setForceUnlock] = useState(false);
   const [quizQuestions, setQuizQuestions] = useState<QuizQuestion[]>([]);
-  const [isPlacementMatch, setIsPlacementMatch] = useState(false);
 
-  const [isDarkMode, setIsDarkMode] = useState(false);
   useEffect(() => {
     // Session check: if no active user session, redirect to login page
     const savedSession = localStorage.getItem('dahamkke_current_user');
@@ -42,10 +32,8 @@ export default function WebEvaluationQuizPage() {
       return;
     }
 
-    setIsDarkMode(localStorage.getItem('dahamkke_dark_mode') === 'true');
     const u = getCurrentUser();
     setCurrentUser(u);
-    setIsPlacementMatch(!u.isPlacementCompleted);
     setQuizQuestions(getShuffledEvaluationQuiz());
 
     const handleUserUpdate = (e: any) => {
@@ -55,7 +43,7 @@ export default function WebEvaluationQuizPage() {
     };
     window.addEventListener('dahamkke_user_updated', handleUserUpdate);
     return () => window.removeEventListener('dahamkke_user_updated', handleUserUpdate);
-  }, []);
+  }, [router]);
 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
@@ -64,12 +52,6 @@ export default function WebEvaluationQuizPage() {
   const [isLastAnswerCorrect, setIsLastAnswerCorrect] = useState(false);
   const [quizFinished, setQuizFinished] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
-  const [earnedPoints, setEarnedPoints] = useState(0);
-  const [prevMatchRank, setPrevMatchRank] = useState<RankTier>(UNRANKED_TIER);
-  const [isLastMatchPlacement, setIsLastMatchPlacement] = useState<boolean>(false);
-
-  // Animation states for result modal
-  const [animValue, setAnimValue] = useState(0);
 
   const isUnlocked = forceUnlock || isAllLearningCompleted(currentUser);
   const currentQ: QuizQuestion = quizQuestions[currentIdx] || {
@@ -82,10 +64,6 @@ export default function WebEvaluationQuizPage() {
     explanation: '',
   };
   const currentRank = getUserRank(currentUser);
-
-  // Find next rank tier for progress bar
-  const currentRankIndex = RANK_TIERS.findIndex((r) => r.id === currentRank.id);
-  const nextRank = RANK_TIERS[currentRankIndex + 1] || currentRank;
 
   const handleCheck = () => {
     if (currentQ.type === 'short-answer') {
@@ -131,48 +109,8 @@ export default function WebEvaluationQuizPage() {
     if (currentIdx + 1 < quizQuestions.length) {
       setCurrentIdx((prev) => prev + 1);
     } else {
-      const isPlacement = !currentUser.isPlacementCompleted || isPlacementMatch;
-      setPrevMatchRank(currentRank);
-      setIsLastMatchPlacement(isPlacement);
-      let pts = 0;
-      let updatedUser: UserProfile;
-
-      if (isPlacement) {
-        // Placement Match: 10 correct = 1700 pt (플레티넘 1)
-        const res = applyPlacementResult(correctCount);
-        pts = res.startingPoints;
-        updatedUser = res.updatedUser;
-      } else {
-        // Regular Evaluation Quiz: -20 to +20 pt
-        pts = calculateQuizPoints(correctCount);
-        const res = addPointsToCurrentUser(pts);
-        updatedUser = res.updatedUser;
-      }
-
-      setEarnedPoints(pts);
-      setCurrentUser(updatedUser);
+      // 10문항 성취도 평가는 랭크 포인트 변동 없이 성취도 결과만 보여줍니다.
       setQuizFinished(true);
-
-      // Start Number Counting Animation
-      setAnimValue(0);
-
-      const target = pts;
-      const duration = 2600; // 2.6s (slower count-up)
-      const steps = 30;
-      const stepTime = duration / steps;
-      let currentStep = 0;
-
-      const timer = setInterval(() => {
-        currentStep++;
-        const progress = currentStep / steps;
-        const currentVal = Math.round(target * progress);
-        setAnimValue(currentVal);
-
-        if (currentStep >= steps) {
-          clearInterval(timer);
-          setAnimValue(target);
-        }
-      }, stepTime);
     }
   };
 
@@ -191,80 +129,50 @@ export default function WebEvaluationQuizPage() {
     setIsLastAnswerCorrect(false);
     setQuizFinished(false);
     setCorrectCount(0);
-    setEarnedPoints(0);
-    setAnimValue(0);
   };
 
-  // Progress percentage calculation
-  const totalRange = nextRank.id === currentRank.id ? 1 : nextRank.minPoints - currentRank.minPoints;
-  const currentProgressPoints = currentUser.points - currentRank.minPoints;
-  const progressPercent = nextRank.id === currentRank.id ? 100 : Math.min(100, Math.max(0, (currentProgressPoints / totalRange) * 100));
-
-  // Point text color and formatting
-  let ptColor = '#FBBF24'; // Dark Yellow (+0)
-  let ptFormatted = '+0 pt';
-
-  if (earnedPoints > 0) {
-    ptColor = '#4ADE80'; // Lime Green (+)
-    ptFormatted = `+${animValue} pt`;
-  } else if (earnedPoints < 0) {
-    ptColor = '#F87171'; // Vibrant Red (-)
-    ptFormatted = `${animValue} pt`;
-  } else {
-    ptColor = '#FBBF24'; // Dark Yellow (0)
-    ptFormatted = `+0 pt`;
-  }
+  const scorePercent = Math.round((correctCount / Math.max(1, quizQuestions.length || 10)) * 100);
+  const feedbackTitle =
+    correctCount >= 9
+      ? '🌟 완벽한 실력이에요!'
+      : correctCount >= 7
+      ? '👏 아주 잘했어요!'
+      : correctCount >= 5
+      ? '👍 좋은 출발이에요!'
+      : '📚 한 번 더 복습해 볼까요?';
 
   return (
     <div className="dashboard-container" style={{ height: '100vh', overflow: 'hidden' }}>
       <SidebarNav />
 
       <main className="main-content" style={{ height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', padding: '20px 28px', backgroundColor: 'var(--bg-main)', transition: 'background-color 0.2s ease' }}>
-        {/* Top Rank Status Banner */}
+        {/* Top Status Banner */}
         <div style={{ background: 'var(--card-bg)', border: '1.5px solid var(--border-color)', padding: '18px 24px', borderRadius: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexShrink: 0, flexWrap: 'wrap', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
             <RankSVGIcon tierGroup={currentRank.tierGroup as any} subTier={currentRank.subTier || '1'} size={60} />
             <div>
-              <h3 style={{ fontSize: '22px', fontWeight: '900', color: currentRank.color || 'var(--text-main)', margin: 0 }}>현재 티어: {currentRank.name}</h3>
+              <h3 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>
+                📝 10문항 학습 성취도 평가
+              </h3>
               <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: '4px 0 0 0', fontWeight: '800' }}>
-                학생: {currentUser.name} | 누적 포인트: {currentUser.points} pt
-                {isPlacementMatch && <span style={{ color: '#10B981', marginLeft: '8px', fontWeight: '900' }}>[🎯 10문항 배치 모드 작동 중]</span>}
+                학생: {currentUser.name} · 현재 티어: <span style={{ color: currentRank.color }}>{currentRank.name}</span>
               </p>
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-            <button
-              onClick={() => setIsPlacementMatch(true)}
-              style={{
-                backgroundColor: isPlacementMatch ? '#10B981' : 'var(--input-bg)',
-                color: isPlacementMatch ? '#FFFFFF' : 'var(--text-muted)',
-                border: isPlacementMatch ? '2px solid #059669' : '1.5px solid var(--border-color)',
-                padding: '8px 16px',
-                borderRadius: '12px',
-                fontWeight: '800',
-                fontSize: '13px',
-                cursor: 'pointer',
-              }}
-            >
-              🎯 배치고사 모드 (10개=플레티넘 1)
-            </button>
-            <button
-              onClick={() => setIsPlacementMatch(false)}
-              style={{
-                backgroundColor: !isPlacementMatch ? '#3B82F6' : 'var(--input-bg)',
-                color: !isPlacementMatch ? '#FFFFFF' : 'var(--text-muted)',
-                border: !isPlacementMatch ? '2px solid #2563EB' : '1.5px solid var(--border-color)',
-                padding: '8px 16px',
-                borderRadius: '12px',
-                fontWeight: '800',
-                fontSize: '13px',
-                cursor: 'pointer',
-              }}
-            >
-              📝 일반 평가 모드 (±20pt)
-            </button>
-          </div>
+          <span
+            style={{
+              backgroundColor: 'rgba(59, 130, 246, 0.14)',
+              color: '#3B82F6',
+              border: '1.5px solid rgba(59, 130, 246, 0.35)',
+              padding: '8px 16px',
+              borderRadius: '12px',
+              fontWeight: '800',
+              fontSize: '13px',
+            }}
+          >
+            ℹ️ 랭크 포인트 변동 없음 (학습 성취도 확인 전용)
+          </span>
         </div>
 
         <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 0 }}>
@@ -355,7 +263,7 @@ export default function WebEvaluationQuizPage() {
                       let bg = 'var(--input-bg)';
                       let border = '2px solid var(--border-color)';
                       let textCol = 'var(--text-main)';
-                      
+
                       if (isSelected) {
                         bg = 'var(--highlight-dialog-bg)';
                         border = '2px solid var(--highlight-dialog-border)';
@@ -423,50 +331,117 @@ export default function WebEvaluationQuizPage() {
                   onClick={handleNext}
                   style={{ width: '100%', backgroundColor: '#3B82F6', color: 'white', padding: '14px', borderRadius: '12px', fontSize: '16px', fontWeight: '800', cursor: 'pointer', border: 'none', flexShrink: 0 }}
                 >
-                  {currentIdx + 1 < quizQuestions.length ? '다음 문제 ➔' : '최종 평가 결과 보기 🏆'}
+                  {currentIdx + 1 < quizQuestions.length ? '다음 문제 ➔' : '최종 평가 결과 보기 📊'}
                 </button>
               )}
             </div>
           ) : (
-            <RankResultOverlay
-              isPlacement={isLastMatchPlacement}
-              prevRank={prevMatchRank}
-              newRank={getRankByPoints(currentUser.points)}
-              pointsDelta={earnedPoints}
-              totalPoints={currentUser.points}
-              matchTitle={
-                isLastMatchPlacement
-                  ? '🎯 10문항 진단 평가 (배치고사)'
-                  : '📝 10문항 성취도 평가'
-              }
-              matchDetails={
-                <div
+            /* Clean Score-Only Result Card (No Rank Change) */
+            <div
+              style={{
+                background: 'var(--card-bg)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)',
+                border: '2px solid var(--border-color)',
+                padding: '44px 36px',
+                borderRadius: '28px',
+                maxWidth: '580px',
+                width: '100%',
+                textAlign: 'center',
+                boxShadow: 'var(--shadow-soft)',
+              }}
+            >
+              <div style={{ fontSize: '64px', marginBottom: '12px' }}>
+                {correctCount >= 8 ? '🎉' : correctCount >= 5 ? '📝' : '💪'}
+              </div>
+              <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                10문항 학습 성취도 평가 완료
+              </div>
+              <h2 style={{ fontSize: '30px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 18px 0' }}>
+                {feedbackTitle}
+              </h2>
+
+              <div
+                style={{
+                  backgroundColor: 'var(--input-bg)',
+                  border: '1.5px solid var(--border-color)',
+                  borderRadius: '20px',
+                  padding: '22px',
+                  marginBottom: '20px',
+                }}
+              >
+                <div style={{ fontSize: '44px', fontWeight: '900', color: '#14B8A6', lineHeight: '1.1' }}>
+                  {scorePercent}점
+                </div>
+                <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-main)', marginTop: '8px' }}>
+                  총 {quizQuestions.length}문제 중 <span style={{ color: '#10B981' }}>{correctCount}문제</span> 정답!
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'inline-block',
+                  backgroundColor: 'rgba(59, 130, 246, 0.14)',
+                  border: '1px solid rgba(59, 130, 246, 0.35)',
+                  color: '#3B82F6',
+                  padding: '8px 16px',
+                  borderRadius: '12px',
+                  fontSize: '13px',
+                  fontWeight: '800',
+                  marginBottom: '26px',
+                }}
+              >
+                ℹ️ 10문항 평가는 랭크 포인트가 변동되지 않습니다. (랭크 상승은 1v1 배틀 이용)
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  onClick={handleRestartQuiz}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    padding: '10px 24px',
-                    borderRadius: '9999px',
-                    fontSize: '15px',
+                    padding: '14px 22px',
+                    borderRadius: '14px',
+                    backgroundColor: 'var(--input-bg)',
+                    border: '1.5px solid var(--border-color)',
+                    color: 'var(--text-main)',
                     fontWeight: '800',
-                    color: '#FFFFFF',
+                    fontSize: '15px',
+                    cursor: 'pointer',
                   }}
                 >
-                  <span>정답 문항: <b>10개 중 {correctCount}개</b> 맞힘</span>
-                </div>
-              }
-              onContinue={() => {
-                setQuizFinished(false);
-                router.push('/');
-              }}
-              continueText="홈으로 나가기"
-              onRetry={() => {
-                setQuizFinished(false);
-                handleRestartQuiz();
-              }}
-              retryText="다시 풀기"
-            />
+                  🔄 다시 풀기
+                </button>
+                <button
+                  onClick={() => router.push('/battle')}
+                  style={{
+                    padding: '14px 22px',
+                    borderRadius: '14px',
+                    backgroundColor: '#F59E0B',
+                    border: 'none',
+                    color: '#FFFFFF',
+                    fontWeight: '900',
+                    fontSize: '15px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  ⚔️ 랭크 배틀 가기
+                </button>
+                <button
+                  onClick={() => router.push('/')}
+                  style={{
+                    padding: '14px 24px',
+                    borderRadius: '14px',
+                    backgroundColor: '#3B82F6',
+                    border: 'none',
+                    color: '#FFFFFF',
+                    fontWeight: '900',
+                    fontSize: '15px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  홈으로 나가기 ➔
+                </button>
+              </div>
+            </div>
           )}
         </div>
       </main>

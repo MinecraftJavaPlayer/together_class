@@ -118,45 +118,10 @@ export const EvaluationQuizScreen = ({ navigation, route }: any) => {
     if (currentIdx + 1 < quizQuestions.length) {
       setCurrentIdx((prev) => prev + 1);
     } else {
-      let pts = 0;
-      let updatedUser: UserProfile;
-
-      if (isPlacementMode) {
-        // Placement Match: 10 correct = 1700 pt (플레티넘 1)
-        const res = applyPlacementResult(correctCount);
-        pts = res.startingPoints;
-        updatedUser = res.updatedUser;
-      } else {
-        // Regular Evaluation Quiz: -20 to +20 pt
-        pts = calculateQuizPoints(correctCount);
-        const res = addPointsToCurrentUser(pts);
-        updatedUser = res.updatedUser;
-      }
-
-      setEarnedPoints(pts);
-      setCurrentUser(updatedUser);
-      setQuizFinished(true);
-
-      // Start Number Counting Animation
+      // 10문항 평가는 랭크 포인트를 변동시키지 않습니다.
+      setEarnedPoints(0);
       setAnimValue(0);
-
-      const target = pts;
-      const duration = 1400;
-      const steps = 30;
-      const stepTime = duration / steps;
-      let currentStep = 0;
-
-      const timer = setInterval(() => {
-        currentStep++;
-        const progress = currentStep / steps;
-        const currentVal = Math.round(target * progress);
-        setAnimValue(currentVal);
-
-        if (currentStep >= steps) {
-          clearInterval(timer);
-          setAnimValue(target);
-        }
-      }, stepTime);
+      setQuizFinished(true);
     }
   };
 
@@ -210,51 +175,11 @@ export const EvaluationQuizScreen = ({ navigation, route }: any) => {
         </View>
 
         <Text style={styles.title}>
-          {isPlacementMode ? '🎯 10문항 배치고사 (Placement)' : '📝 10문항 학습 성취도 평가 (Quiz)'}
+          📝 10문항 학습 성취도 평가 (Quiz)
         </Text>
         <Text style={styles.subtitle}>
-          {isPlacementMode
-            ? '배치고사 10문항을 모두 맞히면 최소 플레티넘 1 (1700pt) 티어가 부여됩니다!'
-            : '단원 학습을 마치고 10문제를 풀어 성취도에 따라 -20pt ~ +20pt를 획득/차감하세요!'}
+          단원 학습을 마치고 10문제를 풀어 학습 성취도를 확인해 보세요! (랭크 포인트 변동 없음)
         </Text>
-
-        {/* Placement vs Regular Toggle */}
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-          <TouchableOpacity
-            style={{
-              flex: 1,
-              paddingVertical: 10,
-              paddingHorizontal: 12,
-              borderRadius: 12,
-              backgroundColor: isPlacementMode ? '#10B981' : '#F1F5F9',
-              alignItems: 'center',
-              borderWidth: 1.5,
-              borderColor: isPlacementMode ? '#059669' : '#CBD5E1',
-            }}
-            onPress={() => setIsPlacementMode(true)}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '800', color: isPlacementMode ? '#FFF' : '#475569' }}>
-              🎯 배치고사 모드 (10개=플레1)
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={{
-              flex: 1,
-              paddingVertical: 10,
-              paddingHorizontal: 12,
-              borderRadius: 12,
-              backgroundColor: !isPlacementMode ? '#3B82F6' : '#F1F5F9',
-              alignItems: 'center',
-              borderWidth: 1.5,
-              borderColor: !isPlacementMode ? '#2563EB' : '#CBD5E1',
-            }}
-            onPress={() => setIsPlacementMode(false)}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '800', color: !isPlacementMode ? '#FFF' : '#475569' }}>
-              📝 일반 평가 모드 (±20pt)
-            </Text>
-          </TouchableOpacity>
-        </View>
 
         {!isUnlocked ? (
           <View style={styles.lockedCard}>
@@ -409,10 +334,10 @@ export const EvaluationQuizScreen = ({ navigation, route }: any) => {
                 </View>
               </View>
 
-              {/* Animated Points Counter Area */}
+              {/* Score Info Area (No Rank Change) */}
               <View style={styles.modalCounterBox}>
-                <Text style={styles.counterLabel}>획득 / 차감 랭크 포인트</Text>
-                <Text style={[styles.counterVal, { color: ptColor }]}>{ptFormatted}</Text>
+                <Text style={styles.counterLabel}>성취도 점수 (랭크 포인트 변동 없음)</Text>
+                <Text style={[styles.counterVal, { color: '#14B8A6' }]}>{correctCount * 10}점</Text>
               </View>
 
               {/* Action Buttons */}

@@ -10,8 +10,12 @@ export interface RankTier {
   tierGroup: 'unranked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'expert' | 'master' | 'grandmaster';
 }
 
-/** Minimum points required to reach Master (and to be eligible for Grandmaster). */
-export const MASTER_MIN_POINTS = 30000;
+/** Uniform point width for every tier except Grandmaster. */
+export const TIER_POINT_WIDTH = 300;
+/** Minimum points required to reach Master (5400 ~ 5699). */
+export const MASTER_MIN_POINTS = 5400;
+/** Minimum points required to reach Grandmaster (5700 ~ MAX). */
+export const GRANDMASTER_MIN_POINTS = 5700;
 
 export const UNRANKED_TIER: RankTier = {
   id: 'unranked',
@@ -50,131 +54,131 @@ export function getTierColor(tierGroup: string): string {
 }
 
 export const RANK_TIERS: RankTier[] = [
-  { id: 'bronze-1', name: '브론즈 1', subTier: '1', minPoints: 1, maxPoints: 19, color: '#CD7F32', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
-  { id: 'bronze-2', name: '브론즈 2', subTier: '2', minPoints: 20, maxPoints: 49, color: '#B86D29', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
-  { id: 'bronze-3', name: '브론즈 3', subTier: '3', minPoints: 50, maxPoints: 99, color: '#9A5818', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
-  
-  { id: 'silver-1', name: '실버 1', subTier: '1', minPoints: 100, maxPoints: 169, color: '#94A3B8', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
-  { id: 'silver-2', name: '실버 2', subTier: '2', minPoints: 170, maxPoints: 299, color: '#A0AEC0', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
-  { id: 'silver-3', name: '실버 3', subTier: '3', minPoints: 300, maxPoints: 549, color: '#CBD5E1', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
+  { id: 'bronze-1', name: '브론즈 1', subTier: '1', minPoints: 0, maxPoints: 299, color: '#CD7F32', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
+  { id: 'bronze-2', name: '브론즈 2', subTier: '2', minPoints: 300, maxPoints: 599, color: '#B86D29', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
+  { id: 'bronze-3', name: '브론즈 3', subTier: '3', minPoints: 600, maxPoints: 899, color: '#9A5818', bgColor: '#FEF3C7', icon: '🥉', tierGroup: 'bronze' },
 
-  { id: 'gold-1', name: '골드 1', subTier: '1', minPoints: 550, maxPoints: 799, color: '#FBBF24', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
-  { id: 'gold-2', name: '골드 2', subTier: '2', minPoints: 800, maxPoints: 1199, color: '#F59E0B', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
-  { id: 'gold-3', name: '골드 3', subTier: '3', minPoints: 1200, maxPoints: 1699, color: '#EAB308', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
+  { id: 'silver-1', name: '실버 1', subTier: '1', minPoints: 900, maxPoints: 1199, color: '#94A3B8', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
+  { id: 'silver-2', name: '실버 2', subTier: '2', minPoints: 1200, maxPoints: 1499, color: '#A0AEC0', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
+  { id: 'silver-3', name: '실버 3', subTier: '3', minPoints: 1500, maxPoints: 1799, color: '#CBD5E1', bgColor: '#F1F5F9', icon: '🥈', tierGroup: 'silver' },
 
-  { id: 'platinum-1', name: '플레티넘 1', subTier: '1', minPoints: 1700, maxPoints: 2499, color: '#10B981', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
-  { id: 'platinum-2', name: '플레티넘 2', subTier: '2', minPoints: 2500, maxPoints: 3499, color: '#059669', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
-  { id: 'platinum-3', name: '플레티넘 3', subTier: '3', minPoints: 3500, maxPoints: 4999, color: '#047857', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
+  { id: 'gold-1', name: '골드 1', subTier: '1', minPoints: 1800, maxPoints: 2099, color: '#FBBF24', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
+  { id: 'gold-2', name: '골드 2', subTier: '2', minPoints: 2100, maxPoints: 2399, color: '#F59E0B', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
+  { id: 'gold-3', name: '골드 3', subTier: '3', minPoints: 2400, maxPoints: 2699, color: '#EAB308', bgColor: '#FEF3C7', icon: '🥇', tierGroup: 'gold' },
 
-  { id: 'diamond-1', name: '다이아 1', subTier: '1', minPoints: 5000, maxPoints: 6699, color: '#06B6D4', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
-  { id: 'diamond-2', name: '다이아 2', subTier: '2', minPoints: 6700, maxPoints: 8999, color: '#0891B2', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
-  { id: 'diamond-3', name: '다이아 3', subTier: '3', minPoints: 9000, maxPoints: 11999, color: '#0E7490', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
+  { id: 'platinum-1', name: '플레티넘 1', subTier: '1', minPoints: 2700, maxPoints: 2999, color: '#10B981', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
+  { id: 'platinum-2', name: '플레티넘 2', subTier: '2', minPoints: 3000, maxPoints: 3299, color: '#059669', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
+  { id: 'platinum-3', name: '플레티넘 3', subTier: '3', minPoints: 3300, maxPoints: 3599, color: '#047857', bgColor: '#ECFDF5', icon: '💠', tierGroup: 'platinum' },
 
-  { id: 'expert-1', name: '익스퍼트 1', subTier: '1', minPoints: 12000, maxPoints: 15999, color: '#F97316', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
-  { id: 'expert-2', name: '익스퍼트 2', subTier: '2', minPoints: 16000, maxPoints: 22499, color: '#EA580C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
-  { id: 'expert-3', name: '익스퍼트 3', subTier: '3', minPoints: 22500, maxPoints: 29999, color: '#C2410C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
+  { id: 'diamond-1', name: '다이아 1', subTier: '1', minPoints: 3600, maxPoints: 3899, color: '#06B6D4', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
+  { id: 'diamond-2', name: '다이아 2', subTier: '2', minPoints: 3900, maxPoints: 4199, color: '#0891B2', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
+  { id: 'diamond-3', name: '다이아 3', subTier: '3', minPoints: 4200, maxPoints: 4499, color: '#0E7490', bgColor: '#ECFEFF', icon: '💎', tierGroup: 'diamond' },
 
-  { id: 'master', name: '마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: Infinity, color: '#8B5CF6', bgColor: '#F3E8FF', icon: '👑', tierGroup: 'master' },
-  { id: 'grandmaster', name: '그랜드마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: Infinity, color: '#FF0000', bgColor: '#FFE5E5', icon: '👑', tierGroup: 'grandmaster' },
+  { id: 'expert-1', name: '익스퍼트 1', subTier: '1', minPoints: 4500, maxPoints: 4799, color: '#F97316', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
+  { id: 'expert-2', name: '익스퍼트 2', subTier: '2', minPoints: 4800, maxPoints: 5099, color: '#EA580C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
+  { id: 'expert-3', name: '익스퍼트 3', subTier: '3', minPoints: 5100, maxPoints: 5399, color: '#C2410C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
+
+  { id: 'master', name: '마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: GRANDMASTER_MIN_POINTS - 1, color: '#8B5CF6', bgColor: '#F3E8FF', icon: '👑', tierGroup: 'master' },
+  { id: 'grandmaster', name: '그랜드마스터', subTier: 'MAX', minPoints: GRANDMASTER_MIN_POINTS, maxPoints: Infinity, color: '#FF0000', bgColor: '#FFE5E5', icon: '👑', tierGroup: 'grandmaster' },
 ];
 
 export function getRankByPoints(points: number): RankTier {
-  if (points <= 0 || points === -1 || points === undefined || points === null) {
+  if (points < 0 || points === undefined || points === null || Number.isNaN(points)) {
     return UNRANKED_TIER;
   }
-  const rank = RANK_TIERS.find(r => r.id !== 'grandmaster' && points >= r.minPoints && points <= r.maxPoints);
-  return rank || UNRANKED_TIER;
+  const rank = RANK_TIERS.find(r => points >= r.minPoints && points <= r.maxPoints);
+  return rank || RANK_TIERS[0];
 }
 
 /**
- * Placement match tier calculation:
- * 1개 맞을 시 : 브론즈 1 (10pt)
- * 2개 : 브론즈 2 (20pt)
- * 3개 : 브론즈 3 (50pt)
- * 4개 : 실버 1 (100pt)
- * 5개 : 실버 2 (170pt)
- * 6개 : 실버 3 (300pt)
- * 7개 : 골드 1 (550pt)
- * 8개 : 골드 2 (800pt)
- * 9개 : 골드 3 (1200pt)
- * 10개 : 플레티넘 1 (1700pt)  ※ 플레티넘/익스퍼트 도입으로 1700pt는 이제 플레티넘 1 구간
+ * Placement match tier calculation (uniform 300pt tiers):
+ * 0~1: 브론즈 1 (0 / 100pt)
+ * 2: 브론즈 2 (300pt)
+ * 3: 브론즈 3 (600pt)
+ * 4: 실버 1 (900pt)
+ * 5: 실버 2 (1200pt)
+ * 6: 실버 3 (1500pt)
+ * 7: 골드 1 (1800pt)
+ * 8: 골드 2 (2100pt)
+ * 9: 골드 3 (2400pt)
+ * 10: 플레티넘 1 (2700pt)
  */
 export function calculatePlacementPoints(correctCount: number): number {
   const count = Math.max(0, Math.min(10, Math.round(correctCount)));
   const placementMap: Record<number, number> = {
     0: 0,     // 브론즈 1
-    1: 10,    // 브론즈 1
-    2: 20,    // 브론즈 2
-    3: 50,    // 브론즈 3
-    4: 100,   // 실버 1
-    5: 170,   // 실버 2
-    6: 300,   // 실버 3
-    7: 550,   // 골드 1
-    8: 800,   // 골드 2
-    9: 1200,  // 골드 3
-    10: 1700, // 플레티넘 1
+    1: 100,   // 브론즈 1
+    2: 300,   // 브론즈 2
+    3: 600,   // 브론즈 3
+    4: 900,   // 실버 1
+    5: 1200,  // 실버 2
+    6: 1500,  // 실버 3
+    7: 1800,  // 골드 1
+    8: 2100,  // 골드 2
+    9: 2400,  // 골드 3
+    10: 2700, // 플레티넘 1
   };
   return placementMap[count] ?? 0;
 }
 
-export function calculateQuizPoints(correctCount: number): number {
-  // 10 questions total.
-  // 10/10 -> +20, 5/10 -> 0, 0/10 -> -20
-  const score = Math.max(0, Math.min(10, correctCount));
-  return (score - 5) * 4;
+export function calculateQuizPoints(_correctCount: number): number {
+  // 10문항 성취도 평가는 더 이상 랭크 포인트를 변동시키지 않습니다.
+  return 0;
 }
 
 export function calculateBattlePoints(
-  userScore: number,
-  oppScore: number,
+  userHp: number,
+  oppHp: number,
   isRanked: boolean = true,
   userPoints: number = 0,
-  oppPoints: number = 0
+  oppPoints: number = 0,
+  forcedWinner?: 'user' | 'opponent'
 ): number {
   if (!isRanked) return 0;
 
   // Rating difference (Opponent - User)
   const ratingDiff = oppPoints - userPoints; // positive if opponent is higher rank
 
+  const didUserWin =
+    forcedWinner === 'user'
+      ? true
+      : forcedWinner === 'opponent'
+      ? false
+      : userHp > oppHp;
+
   // 1. Victory scenario
-  if (userScore > oppScore) {
-    let baseWin = 25;
-    // Score margin bonus: up to +15pt for dominant win
-    const marginBonus = Math.min(15, Math.max(0, Math.round((userScore - oppScore) / 25)));
-    
+  if (didUserWin) {
+    const baseWin = 25;
+    // HP margin bonus: up to +15pt for dominant HP lead / KO
+    const marginBonus = Math.min(15, Math.max(0, Math.round((userHp - oppHp) / 6)));
+
     // Rating tier gap multiplier: defeating a higher-ranked opponent gives bonus rating
     let tierBonus = 0;
     if (ratingDiff > 0) {
-      tierBonus = Math.min(20, Math.round(ratingDiff / 40)); // up to +20 extra for defeating higher tier
+      tierBonus = Math.min(15, Math.round(ratingDiff / 60));
     } else {
-      tierBonus = Math.max(-10, Math.round(ratingDiff / 100)); // slight reduction if expected win against lower tier
+      tierBonus = Math.max(-10, Math.round(ratingDiff / 150));
     }
 
     const totalWin = baseWin + marginBonus + tierBonus;
-    return Math.min(50, Math.max(10, totalWin));
+    return Math.min(50, Math.max(15, totalWin));
   }
 
   // 2. Defeat scenario
-  if (userScore < oppScore) {
-    let baseLoss = -25;
-    // Score margin penalty: up to -15pt for heavy loss
-    const marginPenalty = -Math.min(15, Math.max(0, Math.round((oppScore - userScore) / 25)));
+  const baseLoss = -25;
+  // HP margin penalty: up to -15pt for heavy loss
+  const marginPenalty = -Math.min(15, Math.max(0, Math.round((oppHp - userHp) / 6)));
 
-    // Rating tier gap multiplier: losing to a lower-ranked opponent loses more rating
-    let tierPenalty = 0;
-    if (ratingDiff < 0) {
-      tierPenalty = -Math.min(20, Math.round(Math.abs(ratingDiff) / 40)); // heavy drop for upset loss to lower tier
-    } else {
-      tierPenalty = Math.min(15, Math.round(ratingDiff / 60)); // loss mitigation when playing higher tier
-    }
-
-    const totalLoss = baseLoss + marginPenalty + tierPenalty;
-    return Math.max(-50, Math.min(-5, totalLoss));
+  // Rating tier gap multiplier: losing to a lower-ranked opponent loses more rating
+  let tierPenalty = 0;
+  if (ratingDiff < 0) {
+    tierPenalty = -Math.min(15, Math.round(Math.abs(ratingDiff) / 60));
+  } else {
+    tierPenalty = Math.min(15, Math.round(ratingDiff / 80));
   }
 
-  // 3. Draw scenario
-  const drawAdjustment = Math.round(ratingDiff / 100);
-  return Math.max(-10, Math.min(10, drawAdjustment));
+  const totalLoss = baseLoss + marginPenalty + tierPenalty;
+  return Math.max(-50, Math.min(-10, totalLoss));
 }
 
 export interface SeasonHistoryItem {
@@ -565,6 +569,31 @@ export function getShuffledEvaluationQuiz(): QuizQuestion[] {
 
   // 3. Shuffle options for multiple-choice questions
   return selected.map((q) => {
+    if (q.type === 'short-answer' || !q.options || q.options.length === 0) {
+      return { ...q };
+    }
+    const correctAnswerText = q.options[q.answerIndex];
+    const shuffledOptions = [...q.options];
+    for (let i = shuffledOptions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffledOptions[i], shuffledOptions[j]] = [shuffledOptions[j], shuffledOptions[i]];
+    }
+    const newAnswerIndex = shuffledOptions.indexOf(correctAnswerText);
+    return {
+      ...q,
+      options: shuffledOptions,
+      answerIndex: newAnswerIndex,
+    };
+  });
+}
+
+export function getShuffledBattleQuestions(): QuizQuestion[] {
+  const pool = [...SAMPLE_EVALUATION_QUIZ];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.map((q) => {
     if (q.type === 'short-answer' || !q.options || q.options.length === 0) {
       return { ...q };
     }

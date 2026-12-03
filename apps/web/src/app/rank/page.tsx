@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   RANK_TIERS,
   UNRANKED_TIER,
-  MASTER_MIN_POINTS,
+  GRANDMASTER_MIN_POINTS,
   getUserRank,
   UserProfile,
   getCurrentUser,
@@ -62,9 +62,7 @@ export default function WebRankPage() {
   const sortedLeaderboard = sortedUsers.map((user, index) => {
     const pts = user.points || 0;
     const isUnranked = !user.isPlacementCompleted && (!user.points || user.points <= 0);
-    const baseTier = isUnranked ? UNRANKED_TIER : getRankByPoints(pts);
-    const isGrandmaster = !isUnranked && pts >= MASTER_MIN_POINTS && index < 5;
-    const tier = isGrandmaster ? (RANK_TIERS.find(r => r.id === 'grandmaster') || baseTier) : baseTier;
+    const tier = isUnranked ? UNRANKED_TIER : getRankByPoints(pts);
     const tierThemeColor = getTierColor(tier.tierGroup);
     return {
       rankNo: index + 1,
@@ -94,7 +92,7 @@ export default function WebRankPage() {
         {/* Fixed Title Header */}
         <div style={{ flexShrink: 0, marginBottom: '20px' }}>
           <h1 style={{ fontSize: '26px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '4px' }}>🏆 월간 랭크 & 학급 실시간 리더보드</h1>
-          <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: 0 }}>단원 학습 후 10문항 평가를 치르고 랭크와 순위를 올려보세요! (실시간 순위 반영)</p>
+          <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: 0 }}>1v1 턴제 퀴즈 랭크전에서 승리하여 랭크와 순위를 올려보세요! (그랜드마스터 제외 전 티어 300pt 폭)</p>
         </div>
 
         {/* Hero Current Rank Status Banner */}
@@ -125,13 +123,13 @@ export default function WebRankPage() {
                <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-muted)' }}>시즌: {currentSeason} | 사용자: {currentUser?.name ? currentUser.name.replace(/[()]/g, '') : '로딩 중...'}</div>
                <h2 style={{ fontSize: '30px', fontWeight: '900', color: currentRank.color || 'var(--text-main)', margin: '2px 0' }}>{currentRank.name}</h2>
                <div style={{ fontSize: '15px', fontWeight: '800', color: 'var(--text-main)' }}>
-                 {currentRank.tierGroup === 'unranked' ? '📋 배치고사 미완료 (10문항 평가 또는 1v1 대전 필요)' : `누적 포인트: ${currentUser?.points ?? 0} pt`}
+                 {currentRank.tierGroup === 'unranked' ? '📋 배치 미완료 (1v1 랭크전 대결로 티어 배치)' : `누적 포인트: ${currentUser?.points ?? 0} pt`}
                </div>
             </div>
           </div>
 
-          <Link href="/quiz" style={{ backgroundColor: '#14B8A6', color: 'white', padding: '14px 24px', borderRadius: '16px', fontWeight: '900', fontSize: '15px', textDecoration: 'none', boxShadow: '0 4px 12px rgba(20, 184, 166, 0.3)' }}>
-            {currentRank.tierGroup === 'unranked' ? '📋 배치고사 (10문항 평가) 풀기 ➔' : '📝 10문항 학습 성취도 평가 풀기 ➔'}
+          <Link href="/battle" style={{ backgroundColor: '#F59E0B', color: 'white', padding: '14px 24px', borderRadius: '16px', fontWeight: '900', fontSize: '15px', textDecoration: 'none', boxShadow: '0 4px 12px rgba(245, 158, 11, 0.35)' }}>
+            {currentRank.tierGroup === 'unranked' ? '⚔️ 1v1 배치 랭크전 시작 ➔' : '⚔️ 1v1 랭크전 도전하기 ➔'}
           </Link>
         </div>
 
@@ -205,7 +203,7 @@ export default function WebRankPage() {
                 <div key={tier.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderRadius: '12px', borderBottom: '1px solid var(--border-color)', flexShrink: 0 }}>
                   <RankSVGIcon tierGroup={tier.tierGroup as any} subTier={tier.subTier || '1'} size={46} />
                   <span style={{ fontWeight: '800', fontSize: '15px', color: (tier as any).color, flex: 1, marginLeft: '12px' }}>{tier.name}</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>{tier.id === 'grandmaster' ? '세계 TOP 5' : tier.id === 'master' ? `${MASTER_MIN_POINTS} ~ MAX` : `${tier.minPoints} ~ ${tier.maxPoints === Infinity ? 'MAX' : `${tier.maxPoints} pt`}`}</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>{tier.id === 'grandmaster' ? `${GRANDMASTER_MIN_POINTS} ~ MAX` : `${tier.minPoints} ~ ${tier.maxPoints} pt`}</span>
                 </div>
               ))}
             </div>

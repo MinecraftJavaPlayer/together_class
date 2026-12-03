@@ -1,5 +1,5 @@
 import { UserProfile, INITIAL_USERS } from '../constants/userStore';
-import { getRankByPoints, RankTier, RANK_TIERS, calculatePlacementPoints, UNRANKED_TIER, MASTER_MIN_POINTS } from '../constants/rankSystem';
+import { getRankByPoints, RankTier, RANK_TIERS, calculatePlacementPoints, UNRANKED_TIER, GRANDMASTER_MIN_POINTS } from '../constants/rankSystem';
 
 const STORAGE_KEY = 'dahamkke_current_user';
 const ALL_USERS_DB_KEY = 'dahamkke_all_users_v2';
@@ -371,34 +371,15 @@ export function getUserRank(user: UserProfile): RankTier {
 
   const baseTier = getRankByPoints(points);
 
-  // Guest accounts or users below Master cannot be Grandmaster
+  // Guest accounts are capped at Master and cannot hold Grandmaster
   if (
-    points < MASTER_MIN_POINTS ||
-    user.id === 'guest' ||
-    user.id.startsWith('guest') ||
-    user.email === 'guest@dahamkke.kr' ||
-    (user.name && user.name.includes('게스트'))
+    points >= GRANDMASTER_MIN_POINTS &&
+    (user.id === 'guest' ||
+      user.id.startsWith('guest') ||
+      user.email === 'guest@dahamkke.kr' ||
+      (user.name && user.name.includes('게스트')))
   ) {
-    return baseTier;
-  }
-
-  // Get registered (non-guest) users and SORT by points descending
-  const sortedUsers = getAllUsers()
-    .filter((u) =>
-      u.id !== 'guest' &&
-      !u.id.startsWith('guest') &&
-      u.email !== 'guest@dahamkke.kr' &&
-      !(u.name && u.name.includes('게스트'))
-    )
-    .sort((a, b) => (b.points || 0) - (a.points || 0));
-
-  const rankIndex = sortedUsers.findIndex(
-    (u) => u.id === user.id || (u.email && user.email && u.email.toLowerCase() === user.email.toLowerCase())
-  );
-
-  // Grandmaster is strictly assigned ONLY to Masters (points >= MASTER_MIN_POINTS) in World Top 5 (rankIndex < 5)!
-  if (rankIndex !== -1 && rankIndex < 5) {
-    return RANK_TIERS.find((r) => r.id === 'grandmaster') || baseTier;
+    return RANK_TIERS.find((r) => r.id === 'master') || baseTier;
   }
 
   return baseTier;

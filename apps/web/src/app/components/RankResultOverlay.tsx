@@ -149,11 +149,12 @@ export function RankResultOverlay({
   // Next rank calculation for progress bar
   const userRankIdx = RANK_TIERS.findIndex((r) => r.id === newRank.id);
   const nextRank = RANK_TIERS[userRankIdx + 1] || newRank;
+  const isMaxTier = newRank.maxPoints === Infinity || nextRank.id === newRank.id;
   const minP = newRank.minPoints <= 0 ? 0 : newRank.minPoints;
-  const maxP = nextRank.minPoints === Infinity ? newRank.maxPoints : nextRank.minPoints;
+  const maxP = isMaxTier ? minP + 300 : nextRank.minPoints;
   const rangeP = Math.max(1, maxP - minP);
   const pointsInTier = Math.max(0, totalPoints - minP);
-  const progressPercent = nextRank.minPoints === Infinity ? 100 : Math.min(100, Math.max(0, Math.round((pointsInTier / rangeP) * 100)));
+  const progressPercent = isMaxTier ? 100 : Math.min(100, Math.max(0, Math.round((pointsInTier / rangeP) * 100)));
 
   // Delta color and text (sequentially animated from 0)
   const isPositive = animatedDelta > 0 || (animatedDelta === 0 && pointsDelta > 0);
@@ -308,7 +309,7 @@ export function RankResultOverlay({
               }}
             >
               <span>{newRank.name}</span>
-              <span>{totalPoints} / {nextRank.minPoints === Infinity ? 'MAX' : nextRank.minPoints} pt</span>
+              <span>{totalPoints} / {isMaxTier ? 'MAX' : nextRank.minPoints} pt</span>
             </div>
 
             {/* Progress Bar with Left/Right Emblems */}

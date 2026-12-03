@@ -345,7 +345,7 @@ export default function WebDashboard() {
                 </span>
               </h1>
               <p className="header-desc" style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-                언어 장벽 없이 자유롭게 학습하고, 단원 학습을 마치고 10문항 성취도 평가를 풀어 랭크를 올려보세요.
+                언어 장벽 없이 자유롭게 학습하고, 1v1 턴제 퀴즈 랭크전에 도전해 랭크를 올려보세요.
               </p>
             </div>
           </div>
@@ -1181,13 +1181,14 @@ export default function WebDashboard() {
 
                     {/* Quick Rank Tier Test */}
                     <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--border-color)' }}>
-                      <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '8px' }}>⚡ 랭크 & 배치 테스트 (원클릭 즉시 적용)</div>
+                      <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '8px' }}>⚡ 랭크 & 배치 테스트 (300pt 균일 구간 · 원클릭 즉시 적용)</div>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button onClick={() => { const u = setUserPointsAndTier(1700); setCurrentUser(u); }} style={{ backgroundColor: '#10B981', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🎯 10개 만점 배치 (플레티넘 1 / 1700pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(2500); setCurrentUser(u); }} style={{ backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 2 (2500pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(5000); setCurrentUser(u); }} style={{ backgroundColor: '#06B6D4', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💎 다이아 1 (5000pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(12000); setCurrentUser(u); }} style={{ backgroundColor: '#F97316', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔥 익스퍼트 1 (12000pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(30000); setCurrentUser(u); }} style={{ backgroundColor: '#8B5CF6', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>👑 마스터 (30000pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(2700); setCurrentUser(u); }} style={{ backgroundColor: '#10B981', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 1 (2700pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(3000); setCurrentUser(u); }} style={{ backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 2 (3000pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(3600); setCurrentUser(u); }} style={{ backgroundColor: '#06B6D4', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💎 다이아 1 (3600pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(4500); setCurrentUser(u); }} style={{ backgroundColor: '#F97316', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔥 익스퍼트 1 (4500pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(5400); setCurrentUser(u); }} style={{ backgroundColor: '#8B5CF6', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>👑 마스터 (5400pt)</button>
+                        <button onClick={() => { const u = setUserPointsAndTier(5700); setCurrentUser(u); }} style={{ backgroundColor: '#EF4444', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔴 그랜드마스터 (5700pt)</button>
                         <button onClick={() => { const u = resetUserPlacement(); setCurrentUser(u); }} style={{ backgroundColor: '#94A3B8', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔄 언랭크 리셋</button>
                       </div>
                     </div>
@@ -1390,9 +1391,9 @@ export default function WebDashboard() {
                       <span style={{ fontSize: '13px', fontWeight: '700', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '6px' }}>현재 버전 · 최신 업데이트</span>
                     </div>
                     {[
-                      { title: '🔒 사계절 테마 자동 고정 & 모바일 배경 안정화', items: ['사계절 배경을 실제 시스템 달력 날짜에 맞춰 완전 자동 고정(임의 변경 방지)', '봄(3/1~5/31), 여름(6/1~8/31), 가을(9/1~11/30), 겨울(12/1~2/28) 4계절 타임라인 현황 제공', '모바일 모드에서 탭(랭크, 학습, 기록, 설정)을 누를 때마다 배경이 흔들리거나 바뀌는 현상 원천 차단 (뷰포트 고정 100vw x 100dvh 레이어)'] },
-                      { title: '⚙️ 설정(Settings) 5대 서브 카테고리 대규모 확장', items: ['비디오: 다크모드, 사계절 테마 현황, UI 투명도(60% 반투명 vs 85% 고대비), 글자 크기(100%/112%/124%), 모션 절약, 전체화면', '오디오: 마스터 볼륨, 클릭/퀴즈/랭크 개별 사운드 토글, AI TTS 음성 속도 조절, 집중 백색소음, 5종 사운드 미리듣기', '인웹: 프로필, 학생/교사 권한 전환, 기본 모국어(베트남/중국/러시아/영어 등) 설정, 문제 풀이 타이머(20/30/45초), 캐시 최적화, 교사 콘솔', '버그제보: 공식 디스코드 바로가기, 인앱 빠른 제보 폼, 시스템 환경 진단 정보 1클릭 복사'] },
-                      { title: '🏆 랭크 & 월간 시즌 시스템', items: ['언랭크(배치 미완료) 도입 — 신규 사용자는 10문항 평가 또는 1:1 대결 1회로 즉시 티어 배치', '신규 랭크 플레티넘(민트) · 익스퍼트(주황) 추가 및 포인트 구간 정비', '랭크 그룹마다 고유 엠블럼 모양 및 티어 색상 리더보드 테두리 적용', '결과 화면 포인트 0부터 순차 증가/감소 사운드 & 3단계 순차 연출'] },
+                      { title: '⚔️ 1v1 턴제 HP 배틀 & 랭크 개편', items: ['배틀 체력(HP) 100 도입 및 제한시간 1분 턴제 공방전으로 전면 개편', '랜덤 선공 추첨 후 자기 차례에 문제를 맞히면 10 데미지 (20% 확률 치명타 20 데미지)', '1분 내 KO 시 즉시 승리, 시간 종료 시 남은 체력이 많은 쪽 승리 (체력 동점 시 랜덤 승리)', '10문항 성취도 평가는 랭크 포인트 변동 없이 순수 학습 점검 모드로 변경', '그랜드마스터(5700pt~) 제외 브론즈 1 ~ 마스터 전 티어 300pt 균일 폭 적용'] },
+                      { title: '🔒 사계절 테마 자동 고정 & 모바일 배경 안정화', items: ['사계절 배경을 실제 시스템 달력 날짜에 맞춰 완전 자동 고정', '모바일 모드에서 탭(랭크, 학습, 기록, 설정)을 누를 때마다 배경이 흔들리거나 바뀌는 현상 원천 차단'] },
+                      { title: '⚙️ 설정(Settings) 5대 서브 카테고리 대규모 확장', items: ['비디오: 다크모드, UI 투명도(60% 반투명 vs 85% 고대비), 글자 크기(100%/112%/124%), 모션 절약, 전체화면', '오디오: 마스터 볼륨, 클릭/퀴즈/랭크 개별 사운드 토글, AI TTS 음성 속도 조절, 집중 백색소음, 5종 사운드 미리듣기', '인웹: 프로필, 학생/교사 권한 전환, 기본 모국어 설정, 문제 풀이 타이머, 캐시 최적화, 교사 콘솔', '버그제보: 공식 디스코드 버그제보 채널 연동'] },
                       { title: '👨‍🏫 교사 콘솔 (RAG 색인 & 페르소나)', items: ['선생님 계정 권한 제한 및 교사 전용 관리자 대시보드', '교사가 등록한 교과서 지문이 인물 인터뷰 및 토론 친구에 100% 실시간 반영', '지문 단락 개별 삭제 및 성격 페르소나 지침 설정'] },
                     ].map((sec) => (
                       <div key={sec.title} style={{ marginBottom: '18px' }}>
