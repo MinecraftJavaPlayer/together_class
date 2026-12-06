@@ -32,6 +32,7 @@ import {
   playPromoteSound,
   playDemoteSound,
   APP_VERSION,
+  PATCH_NOTES_HISTORY,
   isGuestUser,
   getUiText,
   LANGUAGE_LIST,
@@ -79,8 +80,9 @@ export default function WebDashboard() {
   const [timerMode, setTimerMode] = useState<'20' | '30' | '45'>('30');
   const [cacheCleaned, setCacheCleaned] = useState(false);
 
-  // Bug Report state
+  // Bug Report & Patch Notes state
   const [copiedDiscord, setCopiedDiscord] = useState(false);
+  const [selectedPatchVersion, setSelectedPatchVersion] = useState<string>('all');
 
   useEffect(() => {
     // Session check: if no active user session, redirect to login page
@@ -1454,29 +1456,107 @@ export default function WebDashboard() {
                 </div>
               )}
 
-              {/* 5. 패치노트 (Patch Notes & Roadmap) */}
+              {/* 5. 패치노트 (Full Version History & Roadmap) */}
               {settingsSubTab === 'patch' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {/* Current Version Patch Note */}
-                  <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '28px 36px', boxShadow: 'var(--shadow-soft)' }}>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '20px' }}>
-                      <h4 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>🚀 {APP_VERSION} 패치노트</h4>
-                      <span style={{ fontSize: '13px', fontWeight: '700', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '6px' }}>현재 버전 ({APP_VERSION}) · 최신 업데이트</span>
+                  {/* Version Filter Bar */}
+                  <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '20px', border: '1.5px solid var(--border-color)', padding: '16px 24px', boxShadow: 'var(--shadow-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '20px' }}>📜</span>
+                      <span style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)' }}>
+                        전체 버전 패치노트 히스토리
+                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: '800', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '8px' }}>
+                        최신 {APP_VERSION}
+                      </span>
                     </div>
-                    {[
-                      { title: '⚔️ 1v1 동시 공방전 & 제한시간 1:30 개편 (v3)', items: ['1v1 대결 제한시간을 1분 30초(1:30)로 확대', '상대와 내가 모두 문제를 풀고 [공격/방어] 선택까지 완료한 후 라운드가 동시에 진행되도록 개선', '설정 → 인웹 기본 모국어 선택에 🇰🇷 한국어 추가 (총 9개 언어 UI 실시간 전환)'] },
-                      { title: '🌐 다국어 UI 자동 전환 & 게스트 영어 모드 (v2)', items: ['게스트 로그인 시 전체 UI가 영어(English)로 표시되며 프로필 및 설정 접근이 제한됨', '일반 로그인 시 가입/설정한 모국어로 UI 글자 실시간 전환', '설정 → 비디오의 글자 크기 조절(100% / 115% / 130%)이 모든 페이지의 실제 텍스트에 즉시 반영되도록 개선', '설정 → 인웹에서 교사 계정 전환 및 로그아웃 실행 버튼 제거'] },
-                      { title: '⚔️ 1v1 턴제 배틀 공격/방어 전략 & 데미지 상향 (v1)', items: ['기본 데미지 15 / 치명타(20% 확률) 데미지 30으로 상향', '정답 시 [공격하기] 또는 [방어하기] 선택 시스템 도입', '마스터: 5400pt 이상 · 그랜드마스터: 마스터 중 상위 TOP 5'] },
-                      { title: '🤝 친구 & 학급 탭 신설 + 프로필 설정 추가', items: ['선생님 전용 학급 생성 (숫자 6자리 코드), 학급 이름/사진 변경, 학생 입장 지원', '프로필 고유 코드(숫자+문자)로 친구 추가 및 실시간 상태 확인'] },
-                    ].map((sec) => (
-                      <div key={sec.title} style={{ marginBottom: '18px' }}>
-                        <div style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '8px' }}>{sec.title}</div>
-                        <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: '1.8', color: 'var(--text-muted)', fontWeight: '600' }}>
-                          {sec.items.map((it) => <li key={it}>{it}</li>)}
-                        </ul>
-                      </div>
-                    ))}
+
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        onClick={() => setSelectedPatchVersion('all')}
+                        style={{
+                          padding: '6px 14px',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                          backgroundColor: selectedPatchVersion === 'all' ? '#EC4899' : 'var(--input-bg)',
+                          color: selectedPatchVersion === 'all' ? '#FFFFFF' : 'var(--text-main)',
+                          border: selectedPatchVersion === 'all' ? '1.5px solid #EC4899' : '1.5px solid var(--border-color)',
+                        }}
+                      >
+                        전체 보기 ({PATCH_NOTES_HISTORY.length})
+                      </button>
+                      {PATCH_NOTES_HISTORY.map((rel) => (
+                        <button
+                          key={rel.version}
+                          onClick={() => setSelectedPatchVersion(rel.version)}
+                          style={{
+                            padding: '6px 14px',
+                            borderRadius: '10px',
+                            fontSize: '12px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            backgroundColor: selectedPatchVersion === rel.version ? '#6366F1' : 'var(--input-bg)',
+                            color: selectedPatchVersion === rel.version ? '#FFFFFF' : 'var(--text-main)',
+                            border: selectedPatchVersion === rel.version ? '1.5px solid #6366F1' : '1.5px solid var(--border-color)',
+                          }}
+                        >
+                          {rel.version}{rel.isLatest ? ' ★' : ''}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  {/* Version Release Cards (Latest -> Older) */}
+                  {PATCH_NOTES_HISTORY.filter(
+                    (rel) => selectedPatchVersion === 'all' || rel.version === selectedPatchVersion
+                  ).map((rel) => (
+                    <div
+                      key={rel.version}
+                      style={{
+                        backgroundColor: 'var(--card-bg)',
+                        borderRadius: '24px',
+                        border: rel.isLatest ? '2px solid #10B981' : '1.5px solid var(--border-color)',
+                        padding: '26px 34px',
+                        boxShadow: 'var(--shadow-soft)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <h4 style={{ fontSize: '21px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>
+                            {rel.isLatest ? '🚀' : '📦'} {rel.version} 패치노트
+                          </h4>
+                          <span
+                            style={{
+                              fontSize: '12px',
+                              fontWeight: '800',
+                              color: rel.isLatest ? '#10B981' : 'var(--text-muted)',
+                              backgroundColor: rel.isLatest ? 'rgba(16, 185, 129, 0.16)' : 'var(--input-bg)',
+                              border: rel.isLatest ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--border-color)',
+                              padding: '3px 10px',
+                              borderRadius: '8px',
+                            }}
+                          >
+                            {rel.badge}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-muted)', margin: '0 0 18px 0', paddingBottom: '12px', borderBottom: '1px dashed var(--border-color)' }}>
+                        {rel.summary}
+                      </p>
+
+                      {rel.sections.map((sec) => (
+                        <div key={sec.title} style={{ marginBottom: '14px' }}>
+                          <div style={{ fontSize: '15px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '6px' }}>{sec.title}</div>
+                          <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '14px', lineHeight: '1.8', color: 'var(--text-muted)', fontWeight: '600' }}>
+                            {sec.items.map((it) => <li key={it}>{it}</li>)}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
 
                   {/* Future Roadmap Card */}
                   <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '28px 36px', boxShadow: 'var(--shadow-soft)' }}>
