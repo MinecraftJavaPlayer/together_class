@@ -1,9 +1,55 @@
 'use client';
 
 import { useEffect } from 'react';
-import { playClickSound, unlockAudio, getCurrentSeason, SeasonType } from '@dahamkke/shared';
+import { usePathname } from 'next/navigation';
+import {
+  playClickSound,
+  unlockAudio,
+  getCurrentSeason,
+  SeasonType,
+  updateUserActivityStatus,
+  UserActivityStatus,
+} from '@dahamkke/shared';
+
+function getActivityForPath(pathname: string): { status: UserActivityStatus; label: string } {
+  if (pathname.startsWith('/battle')) {
+    return { status: 'battle', label: '1v1 퀴즈 배틀 중' };
+  }
+  if (pathname.startsWith('/quiz')) {
+    return { status: 'quiz', label: '10문항 평가 풀이 중' };
+  }
+  if (
+    pathname.startsWith('/translate') ||
+    pathname.startsWith('/interpret') ||
+    pathname.startsWith('/debate') ||
+    pathname.startsWith('/persona') ||
+    pathname.startsWith('/dictation') ||
+    pathname.startsWith('/writing') ||
+    pathname.startsWith('/notice')
+  ) {
+    return { status: 'learning', label: '교과서 학습 중' };
+  }
+  return { status: 'online', label: '로비 접속 중' };
+}
 
 export function ThemeWatcher() {
+  const pathname = usePathname() || '/';
+
+  // Track real-time activity status for Friends & Classroom presence
+  useEffect(() => {
+    if (pathname.startsWith('/login') || pathname.startsWith('/signup')) return;
+
+    const { status, label } = getActivityForPath(pathname);
+    updateUserActivityStatus(status, label);
+
+    const heartbeat = setInterval(() => {
+      const current = getActivityForPath(pathname);
+      updateUserActivityStatus(current.status, current.label);
+    }, 20000);
+
+    return () => clearInterval(heartbeat);
+  }, [pathname]);
+
   useEffect(() => {
     // Unlock audio engine on mount
     unlockAudio();
@@ -28,7 +74,7 @@ export function ThemeWatcher() {
       document.documentElement.style.setProperty('--season-bg-desktop', `url('/backgrounds/desktop_${season}.jpg')`);
       document.documentElement.style.setProperty('--season-bg-mobile', `url('/backgrounds/mobile_${season}.jpg')`);
     };
-    
+
     applyTheme();
     applySeason();
 

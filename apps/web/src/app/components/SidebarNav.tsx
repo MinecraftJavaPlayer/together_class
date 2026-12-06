@@ -10,6 +10,7 @@ import {
   getCurrentSeason,
   SEASONS,
   SeasonType,
+  APP_VERSION,
 } from '@dahamkke/shared';
 
 export function SidebarNav() {
@@ -172,9 +173,14 @@ export function SidebarNav() {
                 </div>
               </div>
             </div>
-            <span style={{ fontSize: '11px', fontWeight: '800', color: '#10B981', backgroundColor: '#ECFDF5', padding: '2px 6px', borderRadius: '6px' }}>
-              적용중
-            </span>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
+              <span style={{ fontSize: '11px', fontWeight: '800', color: '#10B981', backgroundColor: '#ECFDF5', padding: '2px 6px', borderRadius: '6px' }}>
+                적용중
+              </span>
+              <span style={{ fontSize: '10px', fontWeight: '900', color: '#6366F1', backgroundColor: 'rgba(99, 102, 241, 0.14)', padding: '1px 6px', borderRadius: '6px' }}>
+                {APP_VERSION}
+              </span>
+            </div>
           </div>
         </li>
       </ul>

@@ -31,12 +31,15 @@ import {
   playWrongSound,
   playPromoteSound,
   playDemoteSound,
+  APP_VERSION,
 } from '@dahamkke/shared';
 import { SidebarNav } from './components/SidebarNav';
 import { RankSVGIcon } from './components/RankSVGIcon';
+import { SocialTabPanel } from './components/SocialTabPanel';
+import { ProfileSettingsPanel } from './components/ProfileSettingsPanel';
 
-type TabId = 'rank' | 'learning' | 'records' | 'settings';
-type SettingsSubTab = 'video' | 'audio' | 'inweb' | 'bug' | 'patch';
+type TabId = 'rank' | 'learning' | 'records' | 'social' | 'settings';
+type SettingsSubTab = 'profile' | 'video' | 'audio' | 'inweb' | 'bug' | 'patch';
 
 const DISCORD_BUG_URL = 'https://discord.com/channels/1567878487207845970/1567878487707099138';
 
@@ -45,7 +48,7 @@ export default function WebDashboard() {
   
   // Persistent activeTab using sessionStorage (to preserve tab state when returning from subpages)
   const [activeTab, setActiveTab] = useState<TabId>('rank');
-  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('video');
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>('profile');
   const [currentUser, setCurrentUser] = useState<UserProfile>(getCurrentUser());
   const [isConsoleExpanded, setIsConsoleExpanded] = useState(false);
   const [isInfoExpanded, setIsInfoExpanded] = useState(false);
@@ -316,6 +319,7 @@ export default function WebDashboard() {
     { id: 'rank', label: '랭크' },
     { id: 'learning', label: '학습' },
     { id: 'records', label: '연습 & 기록' },
+    { id: 'social', label: '친구 & 학급' },
     { id: 'settings', label: '설정' },
   ];
 
@@ -328,20 +332,51 @@ export default function WebDashboard() {
         
         {/* Top Header Card (60% Opacity Glassmorphism) */}
         <div className="header-bar" style={{ flexShrink: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--card-bg)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1.5px solid var(--border-color)', padding: '16px 24px', borderRadius: '18px', marginBottom: '20px', boxShadow: 'var(--shadow-soft)' }}>
-          <div className="header-info-group" style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div className="header-info-group" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            {/* User Profile Photo / Avatar + Rank Emblem */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+              <div
+                onClick={() => {
+                  handleTabChange('settings');
+                  setSettingsSubTab('profile');
+                }}
+                title="프로필 편집"
+                style={{
+                  width: '52px',
+                  height: '52px',
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--input-bg)',
+                  border: `2.5px solid ${currentRank.color || 'var(--border-color)'}`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '28px',
+                  overflow: 'hidden',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {currentUser?.avatarUrl ? (
+                  <img src={currentUser.avatarUrl} alt="프로필" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  currentUser?.avatarEmoji || '👦'
+                )}
+              </div>
               <RankSVGIcon
                 tierGroup={currentRank.tierGroup as any}
                 subTier={currentRank.subTier || '1'}
-                size={56}
+                size={46}
               />
             </div>
 
             <div>
-              <h1 className="header-title" style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '10px', margin: 0, wordBreak: 'keep-all' }}>
+              <h1 className="header-title" style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '10px', margin: 0, wordBreak: 'keep-all', flexWrap: 'wrap' }}>
                 <span className="header-name-text" style={{ whiteSpace: 'nowrap' }}>{currentUser?.name ? currentUser.name.replace(/[()]/g, '') : '로딩 중...'}님 환영합니다!</span>
                 <span className="header-rank-badge" style={{ fontSize: '14px', fontWeight: '800', color: currentRank.color || 'var(--text-muted)', background: currentRank.bgColor || 'var(--card-bg)', border: `1px solid ${currentRank.color || 'var(--border-color)'}`, padding: '3px 10px', borderRadius: '10px', whiteSpace: 'nowrap' }}>
                   {currentRank.tierGroup === 'unranked' ? '언랭크 (배치 미완료)' : `${currentRank.name} [${currentUser?.points ?? 0} pt]`}
+                </span>
+                <span style={{ fontSize: '12px', fontWeight: '900', color: '#6366F1', backgroundColor: 'rgba(99, 102, 241, 0.16)', border: '1px solid rgba(99, 102, 241, 0.35)', padding: '2px 8px', borderRadius: '8px' }}>
+                  {APP_VERSION}
                 </span>
               </h1>
               <p className="header-desc" style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
@@ -385,6 +420,8 @@ export default function WebDashboard() {
                   outline: 'none',
                   boxShadow: isActive ? '0 0 16px rgba(0, 163, 255, 0.35)' : 'var(--shadow-soft)',
                   transition: 'all 0.15s ease',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
                 }}
               >
                 {tab.label}
@@ -700,13 +737,22 @@ export default function WebDashboard() {
             </div>
           )}
 
-          {/* TAB 4: 설정 (Settings - 비디오 / 오디오 / 인웹 / 버그제보 / 패치노트) */}
+          {/* TAB 4: 친구 & 학급 (Social - Friends & Classrooms) */}
+          {activeTab === 'social' && (
+            <SocialTabPanel
+              currentUser={currentUser}
+              onUserUpdated={(u) => setCurrentUser(u)}
+            />
+          )}
+
+          {/* TAB 5: 설정 (Settings - 프로필 / 비디오 / 오디오 / 인웹 / 버그제보 / 패치노트) */}
           {activeTab === 'settings' && (
             <div className="inner-scroll" style={{ display: 'flex', flexDirection: 'column', gap: '18px', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '4px', paddingBottom: '24px' }}>
               
-              {/* 5 Sub-category Pills */}
+              {/* 6 Sub-category Pills */}
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', flexShrink: 0 }}>
                 {[
+                  { id: 'profile', label: '👤 프로필', color: '#06B6D4' },
                   { id: 'video', label: '📹 비디오', color: '#3B82F6' },
                   { id: 'audio', label: '🔊 오디오', color: '#10B981' },
                   { id: 'inweb', label: '🌐 인웹', color: '#8B5CF6' },
@@ -741,6 +787,14 @@ export default function WebDashboard() {
                   );
                 })}
               </div>
+
+              {/* 0. 프로필 (Profile - Photo & Nickname) */}
+              {settingsSubTab === 'profile' && (
+                <ProfileSettingsPanel
+                  currentUser={currentUser}
+                  onUserUpdated={(u) => setCurrentUser(u)}
+                />
+              )}
 
               {/* 1. 비디오 (Video) */}
               {settingsSubTab === 'video' && (
@@ -1179,19 +1233,21 @@ export default function WebDashboard() {
                       </div>
                     </div>
 
-                    {/* Quick Rank Tier Test */}
-                    <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--border-color)' }}>
-                      <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '8px' }}>⚡ 랭크 & 배치 테스트 (300pt 균일 구간 · 원클릭 즉시 적용)</div>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <button onClick={() => { const u = setUserPointsAndTier(2700); setCurrentUser(u); }} style={{ backgroundColor: '#10B981', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 1 (2700pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(3000); setCurrentUser(u); }} style={{ backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 2 (3000pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(3600); setCurrentUser(u); }} style={{ backgroundColor: '#06B6D4', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💎 다이아 1 (3600pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(4500); setCurrentUser(u); }} style={{ backgroundColor: '#F97316', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔥 익스퍼트 1 (4500pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(5400); setCurrentUser(u); }} style={{ backgroundColor: '#8B5CF6', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>👑 마스터 (5400pt)</button>
-                        <button onClick={() => { const u = setUserPointsAndTier(5700); setCurrentUser(u); }} style={{ backgroundColor: '#EF4444', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔴 그랜드마스터 (5700pt)</button>
-                        <button onClick={() => { const u = resetUserPlacement(); setCurrentUser(u); }} style={{ backgroundColor: '#94A3B8', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔄 언랭크 리셋</button>
+                    {/* Quick Rank Tier Test (선생님 계정 전용 - 학생 계정에서는 숨김) */}
+                    {currentUser.role === 'teacher' && (
+                      <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed var(--border-color)' }}>
+                        <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '8px' }}>⚡ 랭크 &amp; 배치 테스트 (선생님 전용 · 원클릭 즉시 적용)</div>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <button onClick={() => { const u = setUserPointsAndTier(2700); setCurrentUser(u); }} style={{ backgroundColor: '#10B981', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 1 (2700pt)</button>
+                          <button onClick={() => { const u = setUserPointsAndTier(3000); setCurrentUser(u); }} style={{ backgroundColor: '#059669', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💠 플레티넘 2 (3000pt)</button>
+                          <button onClick={() => { const u = setUserPointsAndTier(3600); setCurrentUser(u); }} style={{ backgroundColor: '#06B6D4', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>💎 다이아 1 (3600pt)</button>
+                          <button onClick={() => { const u = setUserPointsAndTier(4500); setCurrentUser(u); }} style={{ backgroundColor: '#F97316', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔥 익스퍼트 1 (4500pt)</button>
+                          <button onClick={() => { const u = setUserPointsAndTier(5400); setCurrentUser(u); }} style={{ backgroundColor: '#8B5CF6', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>👑 마스터 (5400pt)</button>
+                          <button onClick={() => { const u = setUserPointsAndTier(6500); setCurrentUser(u); }} style={{ backgroundColor: '#EF4444', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔴 그랜드마스터 TOP 5 (6500pt)</button>
+                          <button onClick={() => { const u = resetUserPlacement(); setCurrentUser(u); }} style={{ backgroundColor: '#94A3B8', color: 'white', border: 'none', borderRadius: '8px', padding: '5px 10px', fontSize: '11px', fontWeight: '800', cursor: 'pointer' }}>🔄 언랭크 리셋</button>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </div>
 
                   {/* Preferred Language & Quiz Timer Mode */}
@@ -1384,17 +1440,17 @@ export default function WebDashboard() {
               {/* 5. 패치노트 (Patch Notes & Roadmap) */}
               {settingsSubTab === 'patch' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {/* Current Beta 1.0 Patch Note */}
+                  {/* Current Version Patch Note */}
                   <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '28px 36px', boxShadow: 'var(--shadow-soft)' }}>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '20px' }}>
-                      <h4 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>🚀 Beta 1.0 패치노트</h4>
-                      <span style={{ fontSize: '13px', fontWeight: '700', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '6px' }}>현재 버전 · 최신 업데이트</span>
+                      <h4 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>🚀 {APP_VERSION} 패치노트</h4>
+                      <span style={{ fontSize: '13px', fontWeight: '700', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '6px' }}>현재 버전 ({APP_VERSION}) · 최신 업데이트</span>
                     </div>
                     {[
-                      { title: '⚔️ 1v1 턴제 HP 배틀 & 랭크 개편', items: ['배틀 체력(HP) 100 도입 및 제한시간 1분 턴제 공방전으로 전면 개편', '랜덤 선공 추첨 후 자기 차례에 문제를 맞히면 10 데미지 (20% 확률 치명타 20 데미지)', '1분 내 KO 시 즉시 승리, 시간 종료 시 남은 체력이 많은 쪽 승리 (체력 동점 시 랜덤 승리)', '10문항 성취도 평가는 랭크 포인트 변동 없이 순수 학습 점검 모드로 변경', '그랜드마스터(5700pt~) 제외 브론즈 1 ~ 마스터 전 티어 300pt 균일 폭 적용'] },
-                      { title: '🔒 사계절 테마 자동 고정 & 모바일 배경 안정화', items: ['사계절 배경을 실제 시스템 달력 날짜에 맞춰 완전 자동 고정', '모바일 모드에서 탭(랭크, 학습, 기록, 설정)을 누를 때마다 배경이 흔들리거나 바뀌는 현상 원천 차단'] },
-                      { title: '⚙️ 설정(Settings) 5대 서브 카테고리 대규모 확장', items: ['비디오: 다크모드, UI 투명도(60% 반투명 vs 85% 고대비), 글자 크기(100%/112%/124%), 모션 절약, 전체화면', '오디오: 마스터 볼륨, 클릭/퀴즈/랭크 개별 사운드 토글, AI TTS 음성 속도 조절, 집중 백색소음, 5종 사운드 미리듣기', '인웹: 프로필, 학생/교사 권한 전환, 기본 모국어 설정, 문제 풀이 타이머, 캐시 최적화, 교사 콘솔', '버그제보: 공식 디스코드 버그제보 채널 연동'] },
-                      { title: '👨‍🏫 교사 콘솔 (RAG 색인 & 페르소나)', items: ['선생님 계정 권한 제한 및 교사 전용 관리자 대시보드', '교사가 등록한 교과서 지문이 인물 인터뷰 및 토론 친구에 100% 실시간 반영', '지문 단락 개별 삭제 및 성격 페르소나 지침 설정'] },
+                      { title: '⚔️ 1v1 턴제 배틀 공격/방어 전략 & 데미지 상향', items: ['기본 데미지 15 / 치명타(20% 확률) 데미지 30으로 상향', '정답 시 [공격하기] 또는 [방어하기] 선택 시스템 도입', '방어 선택 시 다음 턴 상대의 공격 데미지를 완전히 무시 (상대가 방어를 선택하거나 오답 시 저장된 방어 소멸)', '학생 계정에서 랭크 테스트 버튼 숨김 처리'] },
+                      { title: '🏆 마스터 & 그랜드마스터 티어 정비', items: ['브론즈 1 ~ 익스퍼트 3 전 구간 300pt 균일 폭 적용', '마스터: 5400pt 이상 (5400 ~ MAX)', '그랜드마스터: 마스터(5400pt+) 중 상위 TOP 5에게 부여'] },
+                      { title: '🤝 친구 & 학급 탭 신설 + 프로필 설정 추가', items: ['메인 대시보드에 [친구 & 학급] 탭 추가', '선생님 계정 전용 학급 생성 (랜덤 고유 숫자 6자리 코드 발급) 및 학급 사진/이름 수정 지원', '학생 계정은 숫자 6자리 학급 코드로 간편 입장', '프로필 고유 코드(숫자+문자)로 친구 추가 및 실시간 접속/학습/배틀 상태 확인', '설정 내 [프로필] 탭 신설 — 프로필 사진 업로드 및 닉네임 변경 지원'] },
+                      { title: '🔒 사계절 자동 배경 & 모바일 안정화', items: ['실제 달력 날짜에 따른 사계절 배경 자동 고정 및 모바일 탭 전환 배경 흔들림 원천 차단'] },
                     ].map((sec) => (
                       <div key={sec.title} style={{ marginBottom: '18px' }}>
                         <div style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '8px' }}>{sec.title}</div>

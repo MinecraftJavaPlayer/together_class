@@ -10,6 +10,7 @@ export interface BattleRoomPlayer {
   tierGroup: string;
   subTier: string;
   avatarEmoji: string;
+  avatarUrl?: string;
 }
 
 export interface RealtimeBattleRoom {
@@ -22,6 +23,8 @@ export interface RealtimeBattleRoom {
   player2Score: number;
   player1Hp: number;
   player2Hp: number;
+  player1Shield?: boolean;
+  player2Shield?: boolean;
   currentTurnPlayerId: string;
   player1AnsweredQ: boolean;
   player2AnsweredQ: boolean;
@@ -54,7 +57,8 @@ export function toBattlePlayer(user: UserProfile): BattleRoomPlayer {
     rankName: rank.name,
     tierGroup: rank.tierGroup,
     subTier: rank.subTier || '1',
-    avatarEmoji: getEmoji(user.id || user.name),
+    avatarEmoji: user.avatarEmoji || getEmoji(user.id || user.name),
+    avatarUrl: user.avatarUrl,
   };
 }
 
@@ -272,28 +276,56 @@ export function submitRealtimeAnswer(
 }
 
 /**
- * Submit a Turn-Based HP Battle Attack & Sync Real-Time HP/Turn across tabs
+ * Submit a Turn-Based HP Battle Action (Attack / Defend / Miss) & Sync Real-Time HP/Shield/Turn across tabs
  */
 export function submitRealtimeTurnAttack(
   roomId: string,
   attackerId: string,
   isCorrect: boolean,
   isCrit: boolean,
-  damage: number
+  damage: number,
+  action: 'attack' | 'defend' | 'miss' = isCorrect ? 'attack' : 'miss'
 ): RealtimeBattleRoom | null {
   const rooms = getActiveBattleRooms();
   const room = rooms.find((r) => r.roomId === roomId);
   if (!room) return null;
 
   const isPlayer1Attacker = room.player1.id === attackerId;
+  let wasBlocked = false;
 
   if (isPlayer1Attacker) {
-    room.player2Hp = Math.max(0, (room.player2Hp ?? 100) - damage);
+    if (action === 'attack') {
+      if (room.player2Shield) {
+        wasBlocked = true;
+        room.player2Shield = false;
+      } else {
+        room.player2Hp = Math.max(0, (room.player2Hp ?? 100) - damage);
+      }
+    } else if (action === 'defend') {
+      // Opponent's stored shield expires if we defend instead of attacking
+      room.player2Shield = false;
+      room.player1Shield = true;
+    } else {
+      // Wrong answer -> opponent's stored shield expires
+      room.player2Shield = false;
+    }
     if (room.player2) {
       room.currentTurnPlayerId = room.player2.id;
     }
   } else if (room.player2 && room.player2.id === attackerId) {
-    room.player1Hp = Math.max(0, (room.player1Hp ?? 100) - damage);
+    if (action === 'attack') {
+      if (room.player1Shield) {
+        wasBlocked = true;
+        room.player1Shield = false;
+      } else {
+        room.player1Hp = Math.max(0, (room.player1Hp ?? 100) - damage);
+      }
+    } else if (action === 'defend') {
+      room.player1Shield = false;
+      room.player2Shield = true;
+    } else {
+      room.player1Shield = false;
+    }
     room.currentTurnPlayerId = room.player1.id;
   }
 
@@ -312,7 +344,10 @@ export function submitRealtimeTurnAttack(
     attackerId,
     isCorrect,
     isCrit,
-    damage,
+    damage: wasBlocked ? 0 : damage,
+    attemptedDamage: damage,
+    action,
+    wasBlocked,
     room,
   });
 

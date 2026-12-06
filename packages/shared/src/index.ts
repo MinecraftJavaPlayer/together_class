@@ -13,3 +13,5 @@ export * from './utils/onlineMatchmaker';
 export * from './utils/realtimeBattleEngine';
 export * from './utils/teacherPersonaManager';
 export * from './utils/seasonHelper';
+export * from './utils/socialManager';
+export * from './constants/version';

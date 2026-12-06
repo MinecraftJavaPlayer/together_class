@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import {
   RANK_TIERS,
   UNRANKED_TIER,
-  GRANDMASTER_MIN_POINTS,
+  MASTER_MIN_POINTS,
   getUserRank,
   UserProfile,
   getCurrentUser,
@@ -59,14 +59,19 @@ export default function WebRankPage() {
   const sortedUsers = [...validUsers].sort((a, b) => (b.points || 0) - (a.points || 0));
 
   // Dynamic Leaderboard sorted by Points descending!
+  // Grandmaster is strictly assigned to TOP 5 among Masters (points >= 5400)
   const sortedLeaderboard = sortedUsers.map((user, index) => {
     const pts = user.points || 0;
     const isUnranked = !user.isPlacementCompleted && (!user.points || user.points <= 0);
-    const tier = isUnranked ? UNRANKED_TIER : getRankByPoints(pts);
+    const baseTier = isUnranked ? UNRANKED_TIER : getRankByPoints(pts);
+    const isGrandmaster = !isUnranked && pts >= MASTER_MIN_POINTS && index < 5;
+    const tier = isGrandmaster ? (RANK_TIERS.find(r => r.id === 'grandmaster') || baseTier) : baseTier;
     const tierThemeColor = getTierColor(tier.tierGroup);
     return {
       rankNo: index + 1,
       name: user.name || '학생',
+      avatarUrl: user.avatarUrl,
+      avatarEmoji: user.avatarEmoji,
       points: pts,
       tier: tier.name,
       tierGroup: tier.tierGroup,
@@ -92,7 +97,7 @@ export default function WebRankPage() {
         {/* Fixed Title Header */}
         <div style={{ flexShrink: 0, marginBottom: '20px' }}>
           <h1 style={{ fontSize: '26px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '4px' }}>🏆 월간 랭크 & 학급 실시간 리더보드</h1>
-          <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: 0 }}>1v1 턴제 퀴즈 랭크전에서 승리하여 랭크와 순위를 올려보세요! (그랜드마스터 제외 전 티어 300pt 폭)</p>
+          <p style={{ fontSize: '14px', color: 'var(--text-muted)', margin: 0 }}>1v1 턴제 퀴즈 랭크전에서 승리하여 랭크와 순위를 올려보세요! (마스터 5400~ · 그랜드마스터 마스터 중 TOP 5)</p>
         </div>
 
         {/* Hero Current Rank Status Banner */}
@@ -165,12 +170,19 @@ export default function WebRankPage() {
                       {item.rankNo === 1 ? '🥇 1위' : item.rankNo === 2 ? '🥈 2위' : item.rankNo === 3 ? '🥉 3위' : `${item.rankNo}위`}
                     </span>
 
-                    {/* SVG Rank Icon */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1 }}>
+                    {/* Profile Avatar + SVG Rank Icon */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1 }}>
+                      <div style={{ width: '44px', height: '44px', borderRadius: '50%', backgroundColor: 'var(--card-bg)', border: `2px solid ${itemRankColor}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '22px', overflow: 'hidden', flexShrink: 0 }}>
+                        {item.avatarUrl ? (
+                          <img src={item.avatarUrl} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : (
+                          item.avatarEmoji || '👦'
+                        )}
+                      </div>
                       <RankSVGIcon
                         tierGroup={item.tierGroup as any}
                         subTier={item.subTier || '1'}
-                        size={64}
+                        size={52}
                       />
                       <div>
                         <span style={{ fontWeight: item.isUser ? '900' : '800', fontSize: '17px', color: item.isUser ? '#3B82F6' : 'var(--text-main)', display: 'block' }}>
@@ -203,7 +215,13 @@ export default function WebRankPage() {
                 <div key={tier.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', borderRadius: '12px', borderBottom: '1px solid var(--border-color)', flexShrink: 0 }}>
                   <RankSVGIcon tierGroup={tier.tierGroup as any} subTier={tier.subTier || '1'} size={46} />
                   <span style={{ fontWeight: '800', fontSize: '15px', color: (tier as any).color, flex: 1, marginLeft: '12px' }}>{tier.name}</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>{tier.id === 'grandmaster' ? `${GRANDMASTER_MIN_POINTS} ~ MAX` : `${tier.minPoints} ~ ${tier.maxPoints} pt`}</span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: '700' }}>
+                    {tier.id === 'grandmaster'
+                      ? '마스터 중 TOP 5'
+                      : tier.id === 'master'
+                      ? `${MASTER_MIN_POINTS} ~ MAX`
+                      : `${tier.minPoints} ~ ${tier.maxPoints} pt`}
+                  </span>
                 </div>
               ))}
             </div>

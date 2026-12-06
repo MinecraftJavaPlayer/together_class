@@ -1,5 +1,5 @@
-import { UserProfile, INITIAL_USERS } from '../constants/userStore';
-import { getRankByPoints, RankTier, RANK_TIERS, calculatePlacementPoints, UNRANKED_TIER, GRANDMASTER_MIN_POINTS } from '../constants/rankSystem';
+import { UserProfile, INITIAL_USERS, generateProfileFriendCode } from '../constants/userStore';
+import { getRankByPoints, RankTier, RANK_TIERS, calculatePlacementPoints, UNRANKED_TIER, MASTER_MIN_POINTS } from '../constants/rankSystem';
 
 const STORAGE_KEY = 'dahamkke_current_user';
 const ALL_USERS_DB_KEY = 'dahamkke_all_users_v2';
@@ -221,11 +221,12 @@ export function getAllUsers(): UserProfile[] {
     }
   }
 
-  // Ensure unplaced users have 0 points
+  // Ensure unplaced users have 0 points & every user has a unique alphanumeric friendCode
   list = list.map(u => {
     const isPlaced = Boolean(u.isPlacementCompleted);
     return {
       ...u,
+      friendCode: u.friendCode || generateProfileFriendCode(`${u.id}_${u.email}`),
       isPlacementCompleted: isPlaced,
       points: isPlaced ? Math.max(0, u.points || 0) : 0,
     };
@@ -255,6 +256,7 @@ export function getCurrentUser(): UserProfile {
           const isPlaced = Boolean(user.isPlacementCompleted) || points > 0;
           return {
             ...user,
+            friendCode: user.friendCode || generateProfileFriendCode(`${user.id}_${user.email}`),
             isPlacementCompleted: isPlaced,
             points,
           };
@@ -371,15 +373,34 @@ export function getUserRank(user: UserProfile): RankTier {
 
   const baseTier = getRankByPoints(points);
 
-  // Guest accounts are capped at Master and cannot hold Grandmaster
+  // Guest accounts or users below Master (5400pt) cannot be Grandmaster
   if (
-    points >= GRANDMASTER_MIN_POINTS &&
-    (user.id === 'guest' ||
-      user.id.startsWith('guest') ||
-      user.email === 'guest@dahamkke.kr' ||
-      (user.name && user.name.includes('게스트')))
+    points < MASTER_MIN_POINTS ||
+    user.id === 'guest' ||
+    user.id.startsWith('guest') ||
+    user.email === 'guest@dahamkke.kr' ||
+    (user.name && user.name.includes('게스트'))
   ) {
-    return RANK_TIERS.find((r) => r.id === 'master') || baseTier;
+    return baseTier;
+  }
+
+  // Grandmaster is strictly assigned ONLY to TOP 5 among Masters (points >= 5400)
+  const sortedMasters = getAllUsers()
+    .filter((u) =>
+      (u.points || 0) >= MASTER_MIN_POINTS &&
+      u.id !== 'guest' &&
+      !u.id.startsWith('guest') &&
+      u.email !== 'guest@dahamkke.kr' &&
+      !(u.name && u.name.includes('게스트'))
+    )
+    .sort((a, b) => (b.points || 0) - (a.points || 0));
+
+  const rankIndex = sortedMasters.findIndex(
+    (u) => u.id === user.id || (u.email && user.email && u.email.toLowerCase() === user.email.toLowerCase())
+  );
+
+  if (rankIndex !== -1 && rankIndex < 5) {
+    return RANK_TIERS.find((r) => r.id === 'grandmaster') || baseTier;
   }
 
   return baseTier;

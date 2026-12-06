@@ -10,12 +10,12 @@ export interface RankTier {
   tierGroup: 'unranked' | 'bronze' | 'silver' | 'gold' | 'platinum' | 'diamond' | 'expert' | 'master' | 'grandmaster';
 }
 
-/** Uniform point width for every tier except Grandmaster. */
+/** Uniform point width for every tier below Master (Bronze 1 ~ Expert 3). */
 export const TIER_POINT_WIDTH = 300;
-/** Minimum points required to reach Master (5400 ~ 5699). */
+/** Minimum points required to reach Master (5400 ~ MAX). Grandmaster is TOP 5 among Masters. */
 export const MASTER_MIN_POINTS = 5400;
-/** Minimum points required to reach Grandmaster (5700 ~ MAX). */
-export const GRANDMASTER_MIN_POINTS = 5700;
+/** Kept for backwards compatibility; Grandmaster requires Master (5400+) AND TOP 5 ranking. */
+export const GRANDMASTER_MIN_POINTS = 5400;
 
 export const UNRANKED_TIER: RankTier = {
   id: 'unranked',
@@ -78,15 +78,15 @@ export const RANK_TIERS: RankTier[] = [
   { id: 'expert-2', name: '익스퍼트 2', subTier: '2', minPoints: 4800, maxPoints: 5099, color: '#EA580C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
   { id: 'expert-3', name: '익스퍼트 3', subTier: '3', minPoints: 5100, maxPoints: 5399, color: '#C2410C', bgColor: '#FFF7ED', icon: '🔥', tierGroup: 'expert' },
 
-  { id: 'master', name: '마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: GRANDMASTER_MIN_POINTS - 1, color: '#8B5CF6', bgColor: '#F3E8FF', icon: '👑', tierGroup: 'master' },
-  { id: 'grandmaster', name: '그랜드마스터', subTier: 'MAX', minPoints: GRANDMASTER_MIN_POINTS, maxPoints: Infinity, color: '#FF0000', bgColor: '#FFE5E5', icon: '👑', tierGroup: 'grandmaster' },
+  { id: 'master', name: '마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: Infinity, color: '#8B5CF6', bgColor: '#F3E8FF', icon: '👑', tierGroup: 'master' },
+  { id: 'grandmaster', name: '그랜드마스터', subTier: 'MAX', minPoints: MASTER_MIN_POINTS, maxPoints: Infinity, color: '#FF0000', bgColor: '#FFE5E5', icon: '👑', tierGroup: 'grandmaster' },
 ];
 
 export function getRankByPoints(points: number): RankTier {
   if (points < 0 || points === undefined || points === null || Number.isNaN(points)) {
     return UNRANKED_TIER;
   }
-  const rank = RANK_TIERS.find(r => points >= r.minPoints && points <= r.maxPoints);
+  const rank = RANK_TIERS.find(r => r.id !== 'grandmaster' && points >= r.minPoints && points <= r.maxPoints);
   return rank || RANK_TIERS[0];
 }
 
