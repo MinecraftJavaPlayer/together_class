@@ -22,33 +22,37 @@ import {
   joinRealtimeMatchmaking,
   getRealRegisteredStudentOpponent,
   leaveBattleRoom,
-  submitRealtimeTurnAttack,
+  submitRealtimeRoundAction,
   broadcastBattleTimeoutWinner,
   getActiveBattleRooms,
   RealtimeBattleRoom,
   BattleRoomPlayer,
+  RoundActionPayload,
+  getUiText,
 } from '@dahamkke/shared';
 import { SidebarNav } from '../components/SidebarNav';
 import { RankSVGIcon } from '../components/RankSVGIcon';
 import { RankResultOverlay } from '../components/RankResultOverlay';
 
 const MAX_HP = 100;
-const MATCH_DURATION_SECONDS = 60;
+const MATCH_DURATION_SECONDS = 90; // 1:30
 const NORMAL_DAMAGE = 15;
 const CRIT_DAMAGE = 30;
 const CRIT_CHANCE = 0.2;
 
-type TurnOwner = 'user' | 'opponent';
+type WinnerSide = 'user' | 'opponent';
 type WinReason = 'ko' | 'hp' | 'random_tie';
+type RoundPhase = 'solving' | 'choosing' | 'waiting_opponent' | 'resolving';
 
-interface ActionFeed {
-  id: number;
-  attacker: TurnOwner;
-  action: 'attack' | 'defend' | 'miss';
-  isCrit: boolean;
-  wasBlocked?: boolean;
-  damage: number;
-  message: string;
+interface RoundClashSummary {
+  round: number;
+  userAction: RoundActionPayload;
+  oppAction: RoundActionPayload;
+  userDamageTaken: number;
+  oppDamageTaken: number;
+  userBlocked: boolean;
+  oppBlocked: boolean;
+  headline: string;
 }
 
 export default function BattleHubPage() {
@@ -80,72 +84,67 @@ export default function BattleHubPage() {
     avatarEmoji: '👧',
   });
 
-  // Turn-Based HP & Shield Battle State
+  // Simultaneous Round HP Battle State
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [questionIndex, setQuestionIndex] = useState<number>(0);
+  const [roundNumber, setRoundNumber] = useState<number>(1);
   const [matchTimeLeft, setMatchTimeLeft] = useState<number>(MATCH_DURATION_SECONDS);
   const [userHp, setUserHp] = useState<number>(MAX_HP);
   const [oppHp, setOppHp] = useState<number>(MAX_HP);
-  const [userShield, setUserShield] = useState<boolean>(false);
-  const [oppShield, setOppShield] = useState<boolean>(false);
-  const [currentTurn, setCurrentTurn] = useState<TurnOwner>('user');
-  const [firstAttacker, setFirstAttacker] = useState<TurnOwner>('user');
-  const [isCoinFlipping, setIsCoinFlipping] = useState<boolean>(false);
+  const [roundPhase, setRoundPhase] = useState<RoundPhase>('solving');
 
-  // Combat Feedback & Action Choice State
+  // Per-Round Choice & Readiness
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [shortAnswerInput, setShortAnswerInput] = useState<string>('');
-  const [awaitingActionChoice, setAwaitingActionChoice] = useState<boolean>(false);
-  const [isTurnResolving, setIsTurnResolving] = useState<boolean>(false);
-  const [lastAction, setLastAction] = useState<ActionFeed | null>(null);
+  const [userLockedAction, setUserLockedAction] = useState<RoundActionPayload | null>(null);
+  const [oppReady, setOppReady] = useState<boolean>(false);
+  const [wrongAnswerReveal, setWrongAnswerReveal] = useState<string>('');
+  const [clashSummary, setClashSummary] = useState<RoundClashSummary | null>(null);
   const [userHitEffect, setUserHitEffect] = useState<{ label: string; isCrit: boolean; isBlocked?: boolean; key: number } | null>(null);
   const [oppHitEffect, setOppHitEffect] = useState<{ label: string; isCrit: boolean; isBlocked?: boolean; key: number } | null>(null);
+
+  // Cumulative Match Stats
   const [userCorrectCount, setUserCorrectCount] = useState<number>(0);
   const [userCritCount, setUserCritCount] = useState<number>(0);
   const [userBlockCount, setUserBlockCount] = useState<number>(0);
 
   // Battle Result State
-  const [matchWinner, setMatchWinner] = useState<TurnOwner>('user');
+  const [matchWinner, setMatchWinner] = useState<WinnerSide>('user');
   const [winReason, setWinReason] = useState<WinReason>('ko');
   const [pointsChange, setPointsChange] = useState<number>(0);
   const [updatedTotalPoints, setUpdatedTotalPoints] = useState<number>(currentUser?.points || 0);
   const [resultRank, setResultRank] = useState<RankTier>(currentRank);
 
-  // Refs to prevent stale closures & double-finish
+  // Refs to prevent stale closures & double-resolution
   const isFinishedRef = useRef<boolean>(false);
   const userHpRef = useRef<number>(MAX_HP);
   const oppHpRef = useRef<number>(MAX_HP);
-  const userShieldRef = useRef<boolean>(false);
-  const oppShieldRef = useRef<boolean>(false);
   const userCorrectRef = useRef<number>(0);
   const isRankedRef = useRef<boolean>(true);
   const opponentRef = useRef<BattleRoomPlayer>(opponent);
   const currentUserRef = useRef<UserProfile>(currentUser);
-  const currentRankRef = useRef<RankTier>(currentRank);
   const activeRoomRef = useRef<RealtimeBattleRoom | null>(null);
   const questionsRef = useRef<QuizQuestion[]>([]);
-  const turnTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roundNumberRef = useRef<number>(1);
+  const userActionRef = useRef<RoundActionPayload | null>(null);
+  const oppActionRef = useRef<RoundActionPayload | null>(null);
+  const roundResolvedRef = useRef<boolean>(false);
+  const resolveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aiThinkTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const coinFlipTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { opponentRef.current = opponent; }, [opponent]);
   useEffect(() => { currentUserRef.current = currentUser; }, [currentUser]);
-  useEffect(() => { currentRankRef.current = currentRank; }, [currentRank]);
   useEffect(() => { activeRoomRef.current = activeRoom; }, [activeRoom]);
   useEffect(() => { isRankedRef.current = isRankedMode; }, [isRankedMode]);
 
   const clearBattleTimers = useCallback(() => {
-    if (turnTimeoutRef.current) {
-      clearTimeout(turnTimeoutRef.current);
-      turnTimeoutRef.current = null;
+    if (resolveTimeoutRef.current) {
+      clearTimeout(resolveTimeoutRef.current);
+      resolveTimeoutRef.current = null;
     }
     if (aiThinkTimeoutRef.current) {
       clearTimeout(aiThinkTimeoutRef.current);
       aiThinkTimeoutRef.current = null;
-    }
-    if (coinFlipTimeoutRef.current) {
-      clearTimeout(coinFlipTimeoutRef.current);
-      coinFlipTimeoutRef.current = null;
     }
   }, []);
 
@@ -168,7 +167,6 @@ export default function BattleHubPage() {
     const r = getUserRank(cur);
     setCurrentRank(r);
     currentUserRef.current = cur;
-    currentRankRef.current = r;
 
     const handleUserUpdate = (e: any) => {
       if (e.detail) {
@@ -181,7 +179,7 @@ export default function BattleHubPage() {
   }, [router]);
 
   // Finish Battle & Calculate Rank Points
-  const finishBattle = useCallback((winner: TurnOwner, reason: WinReason) => {
+  const finishBattle = useCallback((winner: WinnerSide, reason: WinReason) => {
     if (isFinishedRef.current) return;
     isFinishedRef.current = true;
     clearBattleTimers();
@@ -242,7 +240,144 @@ export default function BattleHubPage() {
     setBattleState('result');
   }, [clearBattleTimers]);
 
-  // Initialize and Launch Turn-Based HP Battle Arena
+  // Resolve Simultaneous Clash once BOTH Player & Opponent completed Solving + Choosing
+  const resolveSimultaneousRound = useCallback(
+    (
+      uAct: RoundActionPayload,
+      oAct: RoundActionPayload,
+      forcedNextQuestionIdx?: number,
+      forcedTieWinner?: WinnerSide | null
+    ) => {
+      if (isFinishedRef.current || roundResolvedRef.current) return;
+      roundResolvedRef.current = true;
+      setRoundPhase('resolving');
+
+      const userBlocked = oAct.action === 'attack' && uAct.action === 'defend';
+      const oppBlocked = uAct.action === 'attack' && oAct.action === 'defend';
+
+      const userDamageTaken = oAct.action === 'attack' && !userBlocked ? oAct.damage : 0;
+      const oppDamageTaken = uAct.action === 'attack' && !oppBlocked ? uAct.damage : 0;
+
+      const nextUserHp = Math.max(0, userHpRef.current - userDamageTaken);
+      const nextOppHp = Math.max(0, oppHpRef.current - oppDamageTaken);
+      userHpRef.current = nextUserHp;
+      oppHpRef.current = nextOppHp;
+      setUserHp(nextUserHp);
+      setOppHp(nextOppHp);
+
+      if (userBlocked) {
+        setUserBlockCount((prev) => prev + 1);
+      }
+      if (oppDamageTaken > 0 && uAct.isCrit) {
+        setUserCritCount((prev) => prev + 1);
+      }
+
+      const nowKey = Date.now();
+      if (userBlocked) {
+        setUserHitEffect({ label: '🛡️ 방어 성공!', isCrit: false, isBlocked: true, key: nowKey });
+      } else if (userDamageTaken > 0) {
+        setUserHitEffect({
+          label: oAct.isCrit ? `💥 치명타 -${userDamageTaken}` : `-${userDamageTaken}`,
+          isCrit: oAct.isCrit,
+          key: nowKey,
+        });
+      }
+
+      if (oppBlocked) {
+        setOppHitEffect({ label: '🛡️ 방어됨!', isCrit: false, isBlocked: true, key: nowKey + 1 });
+      } else if (oppDamageTaken > 0) {
+        setOppHitEffect({
+          label: uAct.isCrit ? `💥 치명타 -${oppDamageTaken}` : `-${oppDamageTaken}`,
+          isCrit: uAct.isCrit,
+          key: nowKey + 1,
+        });
+      }
+
+      // Sound feedback
+      if (oppDamageTaken > 0 || userBlocked) {
+        playCorrectSound();
+      } else if (userDamageTaken > 0) {
+        playWrongSound();
+      }
+
+      // Build clear clash headline
+      let headline = '';
+      if (uAct.action === 'attack' && oAct.action === 'attack') {
+        headline = `⚔️ 쌍방 공격 교환! 내 공격 -${oppDamageTaken}${uAct.isCrit ? '(치명타!)' : ''} / 피격 -${userDamageTaken}${oAct.isCrit ? '(치명타!)' : ''}`;
+      } else if (oppBlocked) {
+        headline = `🛡️ 상대가 [방어]를 선택해 내 공격(${uAct.damage})이 무효화되었습니다!`;
+      } else if (userBlocked) {
+        headline = `🛡️ 완벽한 방어!! 상대의 공격(${oAct.damage})을 완전히 막아냈습니다!`;
+      } else if (uAct.action === 'defend' && oAct.action === 'defend') {
+        headline = '🛡️ 양쪽 모두 방어를 선택해 데미지가 없습니다! (방어 소멸)';
+      } else if (oppDamageTaken > 0) {
+        headline = uAct.isCrit
+          ? `💥 치명타 명중!! 상대에게 -${oppDamageTaken} 데미지!`
+          : `⚔️ 공격 명중! 상대에게 -${oppDamageTaken} 데미지!`;
+      } else if (userDamageTaken > 0) {
+        headline = oAct.isCrit
+          ? `💥 상대의 치명타!! -${userDamageTaken} 데미지를 입었습니다!`
+          : `💢 피격! 상대의 공격으로 -${userDamageTaken} 데미지!`;
+      } else if (uAct.action === 'defend' && oAct.action === 'miss') {
+        headline = '🛡️ 내 방어 · 상대 오답 → 0 데미지 (방어 소멸)';
+      } else if (uAct.action === 'miss' && oAct.action === 'defend') {
+        headline = '💨 내 오답 · 상대 방어 → 0 데미지 (상대 방어 소멸)';
+      } else {
+        headline = '💨 양쪽 모두 오답! (0 데미지)';
+      }
+
+      setClashSummary({
+        round: roundNumberRef.current,
+        userAction: uAct,
+        oppAction: oAct,
+        userDamageTaken,
+        oppDamageTaken,
+        userBlocked,
+        oppBlocked,
+        headline,
+      });
+
+      // Check KO conditions
+      if (nextOppHp <= 0 || nextUserHp <= 0) {
+        resolveTimeoutRef.current = setTimeout(() => {
+          if (nextOppHp <= 0 && nextUserHp > 0) {
+            finishBattle('user', 'ko');
+          } else if (nextUserHp <= 0 && nextOppHp > 0) {
+            finishBattle('opponent', 'ko');
+          } else {
+            const tieWinner: WinnerSide = forcedTieWinner || (Math.random() < 0.5 ? 'user' : 'opponent');
+            finishBattle(tieWinner, 'random_tie');
+          }
+        }, 1250);
+        return;
+      }
+
+      // Advance to next simultaneous round
+      resolveTimeoutRef.current = setTimeout(() => {
+        if (isFinishedRef.current) return;
+        roundNumberRef.current += 1;
+        setRoundNumber(roundNumberRef.current);
+        setQuestionIndex((prev) =>
+          forcedNextQuestionIdx !== undefined
+            ? forcedNextQuestionIdx
+            : (prev + 1) % Math.max(1, questionsRef.current.length)
+        );
+        userActionRef.current = null;
+        oppActionRef.current = null;
+        roundResolvedRef.current = false;
+        setUserLockedAction(null);
+        setOppReady(false);
+        setSelectedOption(null);
+        setShortAnswerInput('');
+        setWrongAnswerReveal('');
+        setClashSummary(null);
+        setRoundPhase('solving');
+      }, 1700);
+    },
+    [finishBattle]
+  );
+
+  // Initialize and Launch Battle Arena
   const startBattle = useCallback((opp: BattleRoomPlayer, isRanked: boolean, roomData?: RealtimeBattleRoom | null) => {
     clearBattleTimers();
     isFinishedRef.current = false;
@@ -259,52 +394,36 @@ export default function BattleHubPage() {
     questionsRef.current = qList;
     setQuestions(qList);
     setQuestionIndex(0);
+    roundNumberRef.current = 1;
+    setRoundNumber(1);
     setIsRankedMode(isRanked);
     isRankedRef.current = isRanked;
     setOpponent(opp);
     opponentRef.current = opp;
 
-    // Reset HP, Shields & Timer
     userHpRef.current = MAX_HP;
     oppHpRef.current = MAX_HP;
-    userShieldRef.current = false;
-    oppShieldRef.current = false;
     userCorrectRef.current = 0;
+    userActionRef.current = null;
+    oppActionRef.current = null;
+    roundResolvedRef.current = false;
 
     setUserHp(MAX_HP);
     setOppHp(MAX_HP);
-    setUserShield(false);
-    setOppShield(false);
     setMatchTimeLeft(MATCH_DURATION_SECONDS);
     setUserCorrectCount(0);
     setUserCritCount(0);
     setUserBlockCount(0);
-
-    // Random First Attacker Selection
-    const curId = currentUserRef.current?.id;
-    let initialTurn: TurnOwner;
-    if (targetRoom && targetRoom.player2 && targetRoom.currentTurnPlayerId) {
-      initialTurn = targetRoom.currentTurnPlayerId === curId ? 'user' : 'opponent';
-    } else {
-      initialTurn = Math.random() < 0.5 ? 'user' : 'opponent';
-    }
-
-    setFirstAttacker(initialTurn);
-    setCurrentTurn(initialTurn);
-    setAwaitingActionChoice(false);
-    setIsTurnResolving(false);
+    setUserLockedAction(null);
+    setOppReady(false);
     setSelectedOption(null);
     setShortAnswerInput('');
-    setLastAction(null);
+    setWrongAnswerReveal('');
+    setClashSummary(null);
     setUserHitEffect(null);
     setOppHitEffect(null);
-
-    setIsCoinFlipping(true);
+    setRoundPhase('solving');
     setBattleState('arena');
-
-    coinFlipTimeoutRef.current = setTimeout(() => {
-      setIsCoinFlipping(false);
-    }, 1350);
   }, [clearBattleTimers]);
 
   // Listen to Real-Time 1v1 Battle Broadcast Events across Browser Tabs
@@ -319,7 +438,6 @@ export default function BattleHubPage() {
 
       const cur = getCurrentUser();
 
-      // Case 1: Room Matched with another online player
       if (data.type === 'MATCH_FOUND' && data.room) {
         const r: RealtimeBattleRoom = data.room;
         if (r.player1.id === cur.id && r.player2) {
@@ -337,106 +455,35 @@ export default function BattleHubPage() {
         }
       }
 
-      // Case 2: Turn Action synced from online opponent
       if (
-        data.type === 'TURN_ATTACK' &&
+        data.type === 'ROUND_PLAYER_READY' &&
         activeRoomRef.current &&
         data.roomId === activeRoomRef.current.roomId &&
-        data.attackerId !== cur.id &&
+        data.playerId !== cur.id &&
         !isFinishedRef.current
       ) {
-        const action: 'attack' | 'defend' | 'miss' = data.action || (data.isCorrect ? 'attack' : 'miss');
-        const dmg: number = data.damage || 0;
-        const attemptedDmg: number = data.attemptedDamage || dmg;
-        const isCrit: boolean = Boolean(data.isCrit);
-        const wasBlocked: boolean = Boolean(data.wasBlocked);
-
-        setIsTurnResolving(true);
-
-        if (action === 'attack') {
-          if (wasBlocked || userShieldRef.current) {
-            userShieldRef.current = false;
-            setUserShield(false);
-            setUserBlockCount((prev) => prev + 1);
-            setUserHitEffect({ label: '🛡️ 방어 성공!', isCrit: false, isBlocked: true, key: Date.now() });
-            playCorrectSound();
-            setLastAction({
-              id: Date.now(),
-              attacker: 'opponent',
-              action: 'attack',
-              isCrit,
-              wasBlocked: true,
-              damage: 0,
-              message: `🛡️ 방어 발동!! ${opponentRef.current.name}님의 ${isCrit ? '치명타 ' : ''}공격(${attemptedDmg})을 완전히 무시했습니다!`,
-            });
-          } else {
-            const nextHp = Math.max(0, userHpRef.current - dmg);
-            userHpRef.current = nextHp;
-            setUserHp(nextHp);
-            setUserHitEffect({ label: isCrit ? `💥 치명타 -${dmg}` : `-${dmg}`, isCrit, key: Date.now() });
-            playWrongSound();
-            setLastAction({
-              id: Date.now(),
-              attacker: 'opponent',
-              action: 'attack',
-              isCrit,
-              damage: dmg,
-              message: isCrit
-                ? `💥 치명타 피격!! ${opponentRef.current.name}님의 공격으로 -${dmg} 데미지!`
-                : `💢 피격! ${opponentRef.current.name}님의 공격으로 -${dmg} 데미지!`,
-            });
-
-            if (nextHp <= 0) {
-              turnTimeoutRef.current = setTimeout(() => {
-                finishBattle('opponent', 'ko');
-              }, 700);
-              return;
-            }
-          }
-        } else if (action === 'defend') {
-          const hadShield = userShieldRef.current;
-          userShieldRef.current = false;
-          setUserShield(false);
-          oppShieldRef.current = true;
-          setOppShield(true);
-          setLastAction({
-            id: Date.now(),
-            attacker: 'opponent',
-            action: 'defend',
-            isCrit: false,
-            damage: 0,
-            message: hadShield
-              ? `🛡️ ${opponentRef.current.name}님이 [방어]를 선택했습니다! (내 저장된 방어 소멸)`
-              : `🛡️ ${opponentRef.current.name}님이 다음 턴 공격에 대비해 [방어]를 준비했습니다!`,
-          });
-        } else {
-          const hadShield = userShieldRef.current;
-          userShieldRef.current = false;
-          setUserShield(false);
-          setLastAction({
-            id: Date.now(),
-            attacker: 'opponent',
-            action: 'miss',
-            isCrit: false,
-            damage: 0,
-            message: hadShield
-              ? `💨 ${opponentRef.current.name}님이 문제를 틀렸습니다! (내 저장된 방어 소멸)`
-              : `💨 ${opponentRef.current.name}님이 문제를 틀렸습니다! (0 데미지)`,
-          });
-        }
-
-        turnTimeoutRef.current = setTimeout(() => {
-          if (isFinishedRef.current) return;
-          setQuestionIndex(data.room?.currentQuestionIndex ?? 0);
-          setSelectedOption(null);
-          setShortAnswerInput('');
-          setAwaitingActionChoice(false);
-          setIsTurnResolving(false);
-          setCurrentTurn('user');
-        }, 950);
+        setOppReady(true);
       }
 
-      // Case 3: Timeout Winner synced from host
+      if (
+        data.type === 'ROUND_RESOLVED' &&
+        activeRoomRef.current &&
+        data.roomId === activeRoomRef.current.roomId &&
+        !isFinishedRef.current
+      ) {
+        const isP1 = activeRoomRef.current.player1.id === cur.id;
+        const myAct: RoundActionPayload = isP1 ? data.p1Action : data.p2Action;
+        const enemyAct: RoundActionPayload = isP1 ? data.p2Action : data.p1Action;
+        const tieWinner: WinnerSide | null = data.tieKoWinnerId
+          ? data.tieKoWinnerId === cur.id
+            ? 'user'
+            : 'opponent'
+          : null;
+
+        setOppReady(true);
+        resolveSimultaneousRound(myAct, enemyAct, data.room?.currentQuestionIndex, tieWinner);
+      }
+
       if (
         data.type === 'MATCH_TIMEOUT_WINNER' &&
         activeRoomRef.current &&
@@ -449,7 +496,7 @@ export default function BattleHubPage() {
     };
 
     return () => bc.close();
-  }, [startBattle, finishBattle]);
+  }, [startBattle, finishBattle, resolveSimultaneousRound]);
 
   // Matchmaking Dot Cycle Animation
   useEffect(() => {
@@ -466,9 +513,9 @@ export default function BattleHubPage() {
     };
   }, [isSearching]);
 
-  // Global 1-Minute (60s) Match Timer
+  // Global 1:30 (90s) Match Timer
   useEffect(() => {
-    if (battleState !== 'arena' || isCoinFlipping) return;
+    if (battleState !== 'arena') return;
 
     const timer = setInterval(() => {
       if (isFinishedRef.current) return;
@@ -492,7 +539,7 @@ export default function BattleHubPage() {
             finishBattle('opponent', 'hp');
           } else {
             if (!isP2P || isHost) {
-              const randomWinner: TurnOwner = Math.random() < 0.5 ? 'user' : 'opponent';
+              const randomWinner: WinnerSide = Math.random() < 0.5 ? 'user' : 'opponent';
               if (isP2P && activeRoomRef.current) {
                 broadcastBattleTimeoutWinner(
                   activeRoomRef.current.roomId,
@@ -510,128 +557,42 @@ export default function BattleHubPage() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [battleState, isCoinFlipping, finishBattle]);
+  }, [battleState, finishBattle]);
 
-  // AI Opponent Turn Simulation (Attack 75% / Defend 25% when correct; miss clears user's stored shield!)
+  // Solo AI Opponent Simultaneous Solving & Action Choice per Round
   useEffect(() => {
     const isP2P = Boolean(activeRoom?.player2);
-    if (
-      battleState !== 'arena' ||
-      isCoinFlipping ||
-      currentTurn !== 'opponent' ||
-      isTurnResolving ||
-      isP2P ||
-      isFinishedRef.current
-    ) {
-      return;
-    }
+    if (battleState !== 'arena' || isP2P || isFinishedRef.current) return;
+    if (roundPhase === 'resolving') return;
+    if (oppActionRef.current !== null) return;
 
-    const thinkTime = Math.floor(Math.random() * 1300) + 1400; // 1.4s ~ 2.7s
+    // AI solves & picks an action in 2.4s ~ 4.4s (never proceeds until player ALSO finishes!)
+    const thinkMs = Math.floor(Math.random() * 2000) + 2400;
     aiThinkTimeoutRef.current = setTimeout(() => {
-      if (isFinishedRef.current) return;
-      setIsTurnResolving(true);
+      if (isFinishedRef.current || roundResolvedRef.current) return;
 
-      const isOppCorrect = Math.random() < 0.68;
-
-      if (isOppCorrect) {
-        // AI chooses between Attack and Defend (higher defend chance if user has shield or AI HP is low)
-        const defendChance = userShieldRef.current ? 0.45 : oppHpRef.current <= 30 ? 0.35 : 0.22;
-        const aiChoosesDefend = Math.random() < defendChance;
-
-        if (aiChoosesDefend) {
-          // Opponent defends -> User's previously stored shield expires!
-          const hadUserShield = userShieldRef.current;
-          userShieldRef.current = false;
-          setUserShield(false);
-          oppShieldRef.current = true;
-          setOppShield(true);
-
-          setLastAction({
-            id: Date.now(),
-            attacker: 'opponent',
-            action: 'defend',
-            isCrit: false,
-            damage: 0,
-            message: hadUserShield
-              ? `🛡️ ${opponentRef.current.name}님이 정답 후 [방어] 선택! (내 저장된 방어 소멸)`
-              : `🛡️ ${opponentRef.current.name}님이 정답 후 [방어]를 준비했습니다! (다음 턴 내 공격 무효화)`,
-          });
+      const isCorrect = Math.random() < 0.7;
+      let aiPayload: RoundActionPayload;
+      if (isCorrect) {
+        const defendProb = oppHpRef.current <= 30 ? 0.38 : 0.28;
+        if (Math.random() < defendProb) {
+          aiPayload = { action: 'defend', isCrit: false, damage: 0 };
         } else {
-          // Opponent attacks (15 normal / 30 crit)
           const isCrit = Math.random() < CRIT_CHANCE;
-          const dmg = isCrit ? CRIT_DAMAGE : NORMAL_DAMAGE;
-
-          if (userShieldRef.current) {
-            // User's stored defense blocks ALL damage!
-            userShieldRef.current = false;
-            setUserShield(false);
-            setUserBlockCount((prev) => prev + 1);
-            setUserHitEffect({ label: '🛡️ 방어 성공!', isCrit: false, isBlocked: true, key: Date.now() });
-            playCorrectSound();
-
-            setLastAction({
-              id: Date.now(),
-              attacker: 'opponent',
-              action: 'attack',
-              isCrit,
-              wasBlocked: true,
-              damage: 0,
-              message: `🛡️ 방어 발동!! ${opponentRef.current.name}님의 ${isCrit ? '치명타 ' : ''}공격(${dmg} 데미지)을 완전히 무시했습니다!`,
-            });
-          } else {
-            const nextUserHp = Math.max(0, userHpRef.current - dmg);
-            userHpRef.current = nextUserHp;
-            setUserHp(nextUserHp);
-            setUserHitEffect({ label: isCrit ? `💥 치명타 -${dmg}` : `-${dmg}`, isCrit, key: Date.now() });
-            playWrongSound();
-
-            setLastAction({
-              id: Date.now(),
-              attacker: 'opponent',
-              action: 'attack',
-              isCrit,
-              damage: dmg,
-              message: isCrit
-                ? `💥 상대의 치명타!! ${opponentRef.current.name}님의 공격으로 -${dmg} 데미지!`
-                : `💢 피격! ${opponentRef.current.name}님의 공격으로 -${dmg} 데미지!`,
-            });
-
-            if (nextUserHp <= 0) {
-              turnTimeoutRef.current = setTimeout(() => {
-                finishBattle('opponent', 'ko');
-              }, 700);
-              return;
-            }
-          }
+          aiPayload = { action: 'attack', isCrit, damage: isCrit ? CRIT_DAMAGE : NORMAL_DAMAGE };
         }
       } else {
-        // Opponent answered wrong -> User's stored defense expires!
-        const hadUserShield = userShieldRef.current;
-        userShieldRef.current = false;
-        setUserShield(false);
-
-        setLastAction({
-          id: Date.now(),
-          attacker: 'opponent',
-          action: 'miss',
-          isCrit: false,
-          damage: 0,
-          message: hadUserShield
-            ? `💨 ${opponentRef.current.name}님이 문제를 틀렸습니다! (내 저장된 방어 소멸)`
-            : `💨 ${opponentRef.current.name}님이 문제를 틀렸습니다! (0 데미지)`,
-        });
+        aiPayload = { action: 'miss', isCrit: false, damage: 0 };
       }
 
-      turnTimeoutRef.current = setTimeout(() => {
-        if (isFinishedRef.current) return;
-        setQuestionIndex((prev) => (prev + 1) % Math.max(1, questionsRef.current.length));
-        setSelectedOption(null);
-        setShortAnswerInput('');
-        setAwaitingActionChoice(false);
-        setIsTurnResolving(false);
-        setCurrentTurn('user');
-      }, 950);
-    }, thinkTime);
+      oppActionRef.current = aiPayload;
+      setOppReady(true);
+
+      // ONLY proceed if user has ALSO finished solving + choosing!
+      if (userActionRef.current !== null) {
+        resolveSimultaneousRound(userActionRef.current, aiPayload);
+      }
+    }, thinkMs);
 
     return () => {
       if (aiThinkTimeoutRef.current) {
@@ -639,7 +600,7 @@ export default function BattleHubPage() {
         aiThinkTimeoutRef.current = null;
       }
     };
-  }, [battleState, isCoinFlipping, currentTurn, isTurnResolving, activeRoom, finishBattle]);
+  }, [battleState, roundNumber, roundPhase, activeRoom, resolveSimultaneousRound]);
 
   // Start Matchmaking
   const handleStartMatchmaking = (isRanked: boolean) => {
@@ -682,25 +643,35 @@ export default function BattleHubPage() {
     setIsSearching(false);
   };
 
-  // Step 1 of Player Turn: Submit Answer -> If Correct, prompt Attack vs Defend! If Wrong, end turn & clear opponent's stored shield.
-  const handlePlayerAnswerSubmit = (optionIndex: number | null) => {
-    if (
-      battleState !== 'arena' ||
-      isCoinFlipping ||
-      currentTurn !== 'user' ||
-      awaitingActionChoice ||
-      isTurnResolving ||
-      isFinishedRef.current
-    ) {
+  // Lock in Player's Round Action (attack / defend / miss) -> Resolve ONLY when opponent is ALSO ready!
+  const commitPlayerRoundAction = (payload: RoundActionPayload) => {
+    if (isFinishedRef.current || userActionRef.current !== null) return;
+
+    userActionRef.current = payload;
+    setUserLockedAction(payload);
+
+    const isP2P = Boolean(activeRoomRef.current?.player2);
+    if (isP2P && activeRoomRef.current) {
+      setRoundPhase('waiting_opponent');
+      submitRealtimeRoundAction(activeRoomRef.current.roomId, currentUserRef.current?.id || '', payload);
       return;
     }
+
+    // Solo AI Mode: wait if opponent hasn't finished yet; resolve immediately if opponent is already ready!
+    if (oppActionRef.current !== null) {
+      resolveSimultaneousRound(payload, oppActionRef.current);
+    } else {
+      setRoundPhase('waiting_opponent');
+    }
+  };
+
+  // Step 1: Player submits answer to the round's question
+  const handlePlayerAnswerSubmit = (optionIndex: number | null) => {
+    if (battleState !== 'arena' || roundPhase !== 'solving' || isFinishedRef.current) return;
 
     const currentQ = questions[questionIndex];
     if (!currentQ) return;
-
-    if (currentQ.type === 'short-answer' && !shortAnswerInput.trim()) {
-      return;
-    }
+    if (currentQ.type === 'short-answer' && !shortAnswerInput.trim()) return;
 
     let correct = false;
     if (currentQ.type === 'short-answer') {
@@ -716,160 +687,33 @@ export default function BattleHubPage() {
       playCorrectSound();
       userCorrectRef.current += 1;
       setUserCorrectCount((prev) => prev + 1);
-      // Prompt player to choose between Attack (15/30) and Defend!
-      setAwaitingActionChoice(true);
+      setRoundPhase('choosing');
     } else {
-      // Wrong answer -> Opponent's stored defense expires!
-      setIsTurnResolving(true);
       playWrongSound();
-
-      const hadOppShield = oppShieldRef.current;
-      oppShieldRef.current = false;
-      setOppShield(false);
-
-      if (activeRoomRef.current?.player2) {
-        submitRealtimeTurnAttack(
-          activeRoomRef.current.roomId,
-          currentUserRef.current?.id || '',
-          false,
-          false,
-          0,
-          'miss'
-        );
-      }
-
       const answerLabel =
         currentQ.type === 'short-answer'
-          ? currentQ.acceptableAnswers?.[0]
-          : currentQ.options[currentQ.answerIndex];
-
-      setLastAction({
-        id: Date.now(),
-        attacker: 'user',
-        action: 'miss',
-        isCrit: false,
-        damage: 0,
-        message: hadOppShield
-          ? `💨 오답! (정답: ${answerLabel}) · 상대의 저장된 방어가 소멸되었습니다.`
-          : `💨 오답! (0 데미지) · 정답: ${answerLabel}`,
-      });
-
-      turnTimeoutRef.current = setTimeout(() => {
-        if (isFinishedRef.current) return;
-        setQuestionIndex((prev) => (prev + 1) % Math.max(1, questionsRef.current.length));
-        setSelectedOption(null);
-        setShortAnswerInput('');
-        setAwaitingActionChoice(false);
-        setIsTurnResolving(false);
-        setCurrentTurn('opponent');
-      }, 950);
+          ? currentQ.acceptableAnswers?.[0] || ''
+          : currentQ.options[currentQ.answerIndex] || '';
+      setWrongAnswerReveal(answerLabel);
+      commitPlayerRoundAction({ action: 'miss', isCrit: false, damage: 0 });
     }
   };
 
-  // Step 2 of Player Turn (after correct answer): Choose Attack or Defend
+  // Step 2 (After Correct Answer): Choose Attack (15 / 20% Crit 30) or Defend
   const handleChooseAction = (choice: 'attack' | 'defend') => {
-    if (!awaitingActionChoice || isTurnResolving || isFinishedRef.current) return;
-
+    if (roundPhase !== 'choosing' || isFinishedRef.current) return;
     playClickSound();
-    setAwaitingActionChoice(false);
-    setIsTurnResolving(true);
 
     if (choice === 'attack') {
       const isCrit = Math.random() < CRIT_CHANCE;
-      const dmg = isCrit ? CRIT_DAMAGE : NORMAL_DAMAGE;
-
-      if (activeRoomRef.current?.player2) {
-        submitRealtimeTurnAttack(
-          activeRoomRef.current.roomId,
-          currentUserRef.current?.id || '',
-          true,
-          isCrit,
-          dmg,
-          'attack'
-        );
-      }
-
-      if (oppShieldRef.current) {
-        // Opponent's stored defense ignores ALL damage!
-        oppShieldRef.current = false;
-        setOppShield(false);
-        setOppHitEffect({ label: '🛡️ 방어됨!', isCrit: false, isBlocked: true, key: Date.now() });
-
-        setLastAction({
-          id: Date.now(),
-          attacker: 'user',
-          action: 'attack',
-          isCrit,
-          wasBlocked: true,
-          damage: 0,
-          message: `🛡️ 상대의 방어 발동! 내 ${isCrit ? '치명타 ' : ''}공격(${dmg} 데미지)이 무시되었습니다!`,
-        });
-      } else {
-        if (isCrit) {
-          setUserCritCount((prev) => prev + 1);
-        }
-        const nextOppHp = Math.max(0, oppHpRef.current - dmg);
-        oppHpRef.current = nextOppHp;
-        setOppHp(nextOppHp);
-        setOppHitEffect({ label: isCrit ? `💥 치명타 -${dmg}` : `-${dmg}`, isCrit, key: Date.now() });
-
-        setLastAction({
-          id: Date.now(),
-          attacker: 'user',
-          action: 'attack',
-          isCrit,
-          damage: dmg,
-          message: isCrit
-            ? `💥 치명타 발동!! (20% 확률) 상대에게 -${dmg} 데미지!!`
-            : `⚔️ 공격 명중! 상대에게 -${dmg} 데미지!`,
-        });
-
-        if (nextOppHp <= 0) {
-          turnTimeoutRef.current = setTimeout(() => {
-            finishBattle('user', 'ko');
-          }, 700);
-          return;
-        }
-      }
-    } else {
-      // Player chooses Defend -> Store shield for next turn; Opponent's stored shield expires!
-      const hadOppShield = oppShieldRef.current;
-      oppShieldRef.current = false;
-      setOppShield(false);
-      userShieldRef.current = true;
-      setUserShield(true);
-
-      if (activeRoomRef.current?.player2) {
-        submitRealtimeTurnAttack(
-          activeRoomRef.current.roomId,
-          currentUserRef.current?.id || '',
-          true,
-          false,
-          0,
-          'defend'
-        );
-      }
-
-      setLastAction({
-        id: Date.now(),
-        attacker: 'user',
-        action: 'defend',
-        isCrit: false,
-        damage: 0,
-        message: hadOppShield
-          ? `🛡️ 방어 태세 완료! (상대의 저장된 방어 소멸 · 다음 턴 상대 공격 시 데미지 무시)`
-          : `🛡️ 방어 태세 완료! 다음 턴 상대가 공격하면 데미지를 완전히 무시합니다.`,
+      commitPlayerRoundAction({
+        action: 'attack',
+        isCrit,
+        damage: isCrit ? CRIT_DAMAGE : NORMAL_DAMAGE,
       });
+    } else {
+      commitPlayerRoundAction({ action: 'defend', isCrit: false, damage: 0 });
     }
-
-    turnTimeoutRef.current = setTimeout(() => {
-      if (isFinishedRef.current) return;
-      setQuestionIndex((prev) => (prev + 1) % Math.max(1, questionsRef.current.length));
-      setSelectedOption(null);
-      setShortAnswerInput('');
-      setIsTurnResolving(false);
-      setCurrentTurn('opponent');
-    }, 900);
   };
 
   const getDots = () => '.'.repeat(dotCount);
@@ -885,13 +729,22 @@ export default function BattleHubPage() {
     return 'linear-gradient(90deg, #EF4444, #DC2626)';
   };
 
+  const formatActionLabel = (act: RoundActionPayload) => {
+    if (act.action === 'attack') {
+      return act.isCrit ? `💥 치명타 공격 (${act.damage})` : `⚔️ 공격 (${act.damage})`;
+    }
+    if (act.action === 'defend') return '🛡️ 방어';
+    return '💨 오답 (행동 불가)';
+  };
+
+  const t = getUiText(currentUser);
   const currentQ = questions[questionIndex];
   const opponentRank = RANK_TIERS.find((r) => r.name === opponent.rankName) || getRankByPoints(opponent.points || 0);
 
   const winReasonLabel =
     winReason === 'ko'
       ? matchWinner === 'user'
-        ? '💥 1분 내 상대 KO 승리!'
+        ? '💥 1:30 내 상대 KO 승리!'
         : '💀 체력 0 KO 패배'
       : winReason === 'hp'
       ? matchWinner === 'user'
@@ -930,10 +783,10 @@ export default function BattleHubPage() {
                 gap: '6px',
               }}
             >
-              ⬅️ 홈 대시보드
+              ⬅️ {t.backHome}
             </button>
             <h1 style={{ fontSize: '26px', fontWeight: '900', color: 'var(--text-main)', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-              ⚔️ 1v1 턴제 퀴즈 배틀
+              ⚔️ {t.battleTitle}
             </h1>
           </div>
 
@@ -942,7 +795,7 @@ export default function BattleHubPage() {
             <div>
               <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-main)' }}>{currentUser?.name}</div>
               <div style={{ fontSize: '12px', fontWeight: '700', color: currentRank.color }}>
-                {currentRank.tierGroup === 'unranked' ? '언랭크 (배치 미완료)' : `${currentRank.name} [${currentUser?.points ?? 0} pt]`}
+                {currentRank.tierGroup === 'unranked' ? t.unrankedBadge : `${currentRank.name} [${currentUser?.points ?? 0} pt]`}
               </div>
             </div>
           </div>
@@ -955,10 +808,10 @@ export default function BattleHubPage() {
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '10px', marginBottom: '26px' }}>
               {[
                 '❤️ 체력 100',
-                '🎲 랜덤 선공',
+                '🤝 동시 풀이 & 선택 후 진행',
                 '⚔️ 공격 15딜 (20% 치명타 30딜)',
-                '🛡️ 정답 시 공격/방어 선택',
-                '⏱️ 제한시간 1분',
+                '🛡️ 방어 시 상대 공격 무효화',
+                '⏱️ 제한시간 1:30',
                 '🏆 KO / 체력 우세 / 동점 랜덤 승리',
               ].map((rule) => (
                 <span
@@ -1015,9 +868,9 @@ export default function BattleHubPage() {
                   </div>
                 </div>
 
-                <h2 style={{ fontSize: '30px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 12px 0' }}>일반전</h2>
+                <h2 style={{ fontSize: '30px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 12px 0' }}>{t.casualMatch}</h2>
                 <p style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-muted)', textAlign: 'center', margin: '0 0 28px 0', minHeight: '42px', lineHeight: '1.5' }}>
-                  랭크 점수 부담 없이 공격/방어 심리전을<br />연습할 수 있는 1분 턴제 대전입니다.
+                  랭크 점수 부담 없이 1분 30초 동시 공방전을<br />연습할 수 있는 자유 대전입니다.
                 </p>
 
                 <button
@@ -1035,7 +888,7 @@ export default function BattleHubPage() {
                     boxShadow: '0 8px 16px rgba(59, 130, 246, 0.3)',
                   }}
                 >
-                  🎮 일반전 시작
+                  🎮 {t.startCasual}
                 </button>
               </div>
 
@@ -1065,14 +918,14 @@ export default function BattleHubPage() {
                   <RankSVGIcon tierGroup={currentRank.tierGroup as any} subTier={currentRank.subTier || '1'} size={80} />
                 </div>
 
-                <h2 style={{ fontSize: '30px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 8px 0' }}>랭크전</h2>
+                <h2 style={{ fontSize: '30px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 8px 0' }}>{t.rankedMatch}</h2>
                 <div style={{ fontSize: '15px', fontWeight: '800', color: currentRank.color, marginBottom: '12px' }}>
                   {currentRank.tierGroup === 'unranked'
                     ? '현재: 언랭크 (1회 대전으로 티어 배치)'
                     : `현재 랭크: ${currentRank.name} (${currentUser?.points ?? 0} pt)`}
                 </div>
                 <p style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-muted)', textAlign: 'center', margin: '0 0 28px 0', minHeight: '42px', lineHeight: '1.5' }}>
-                  정답 시 공격(15/30딜)과 방어를 전략적으로 선택해<br />승리하고 랭크 포인트를 획득하세요!
+                  상대와 내가 모두 풀이 및 공격/방어 선택을 완료하면<br />동시에 결과가 반영됩니다! (제한시간 1:30)
                 </p>
 
                 <button
@@ -1090,7 +943,7 @@ export default function BattleHubPage() {
                     boxShadow: '0 8px 16px rgba(245, 158, 11, 0.35)',
                   }}
                 >
-                  🏆 랭크전 시작
+                  🏆 {t.startRanked}
                 </button>
               </div>
 
@@ -1159,18 +1012,18 @@ export default function BattleHubPage() {
           </div>
         )}
 
-        {/* 1v1 TURN-BASED HP & SHIELD BATTLE ARENA */}
+        {/* 1v1 SIMULTANEOUS ROUND BATTLE ARENA */}
         {battleState === 'arena' && currentQ && (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', maxWidth: '940px', margin: '0 auto', width: '100%', gap: '18px' }}>
 
-            {/* HP Bars, Shields & 1-Minute Timer Header */}
+            {/* HP Bars & 1:30 Match Timer Header */}
             <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '20px 24px', boxShadow: 'var(--shadow-soft)', display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '20px' }}>
 
               {/* MY HP SIDE */}
               <div style={{ position: 'relative' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
                   <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <div style={{ width: '50px', height: '50px', borderRadius: '50%', backgroundColor: '#3B82F6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px', color: '#FFF', border: userShield ? '3px solid #38BDF8' : currentTurn === 'user' ? '3px solid #10B981' : '2px solid #2563EB', boxShadow: userShield ? '0 0 18px rgba(56, 189, 248, 0.7)' : currentTurn === 'user' ? '0 0 16px rgba(16, 185, 129, 0.6)' : 'none', overflow: 'hidden' }}>
+                    <div style={{ width: '50px', height: '50px', borderRadius: '50%', backgroundColor: '#3B82F6', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px', color: '#FFF', border: userLockedAction ? '3px solid #10B981' : '2px solid #2563EB', overflow: 'hidden' }}>
                       {currentUser?.avatarUrl ? (
                         <img src={currentUser.avatarUrl} alt="내 프로필" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
@@ -1184,16 +1037,9 @@ export default function BattleHubPage() {
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <span style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)' }}>{currentUser?.name}</span>
-                      {currentTurn === 'user' && !isCoinFlipping && (
-                        <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: '#10B981', color: '#FFF', padding: '2px 8px', borderRadius: '8px' }}>
-                          ⚔️ 내 차례
-                        </span>
-                      )}
-                      {userShield && (
-                        <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '8px', boxShadow: '0 0 10px rgba(56, 189, 248, 0.6)' }}>
-                          🛡️ 방어 대기
-                        </span>
-                      )}
+                      <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: userLockedAction ? '#10B981' : 'rgba(59, 130, 246, 0.16)', color: userLockedAction ? '#FFF' : '#3B82F6', padding: '2px 8px', borderRadius: '8px' }}>
+                        {userLockedAction ? '✅ 선택 완료' : roundPhase === 'choosing' ? '⚡ 행동 선택 중' : '📝 풀이 중'}
+                      </span>
                     </div>
                     <div style={{ fontSize: '13px', fontWeight: '900', color: userHp <= 20 ? '#EF4444' : '#3B82F6' }}>
                       HP {userHp} / {MAX_HP}
@@ -1202,7 +1048,7 @@ export default function BattleHubPage() {
                 </div>
 
                 {/* My HP Track */}
-                <div style={{ width: '100%', height: '18px', backgroundColor: 'rgba(15, 23, 42, 0.2)', borderRadius: '9999px', overflow: 'hidden', border: userShield ? '2px solid #38BDF8' : '1.5px solid var(--border-color)' }}>
+                <div style={{ width: '100%', height: '18px', backgroundColor: 'rgba(15, 23, 42, 0.2)', borderRadius: '9999px', overflow: 'hidden', border: '1.5px solid var(--border-color)' }}>
                   <div
                     style={{
                       width: `${(userHp / MAX_HP) * 100}%`,
@@ -1214,7 +1060,6 @@ export default function BattleHubPage() {
                   />
                 </div>
 
-                {/* Floating Effect on Me */}
                 {userHitEffect && (
                   <div
                     key={userHitEffect.key}
@@ -1236,18 +1081,18 @@ export default function BattleHubPage() {
                 )}
               </div>
 
-              {/* CENTER 1-MINUTE TIMER */}
-              <div style={{ textAlign: 'center', minWidth: '110px' }}>
-                <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '6px' }}>
-                  {isRankedMode ? '🏆 랭크전' : '🎮 일반전'}
+              {/* CENTER ROUND & 1:30 TIMER */}
+              <div style={{ textAlign: 'center', minWidth: '124px' }}>
+                <div style={{ fontSize: '12px', fontWeight: '900', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                  {isRankedMode ? '🏆 랭크전' : '🎮 일반전'} · 라운드 {roundNumber}
                 </div>
                 <div
                   style={{
                     fontSize: '26px',
                     fontWeight: '900',
-                    color: matchTimeLeft <= 10 ? '#EF4444' : '#10B981',
-                    backgroundColor: matchTimeLeft <= 10 ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.16)',
-                    border: `2px solid ${matchTimeLeft <= 10 ? '#EF4444' : '#10B981'}`,
+                    color: matchTimeLeft <= 15 ? '#EF4444' : '#10B981',
+                    backgroundColor: matchTimeLeft <= 15 ? 'rgba(239, 68, 68, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                    border: `2px solid ${matchTimeLeft <= 15 ? '#EF4444' : '#10B981'}`,
                     padding: '6px 16px',
                     borderRadius: '16px',
                     display: 'inline-block',
@@ -1263,16 +1108,9 @@ export default function BattleHubPage() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '12px', marginBottom: '10px' }}>
                   <div style={{ minWidth: 0, flex: 1, textAlign: 'right' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', flexWrap: 'wrap' }}>
-                      {oppShield && (
-                        <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: '#0284C7', color: '#FFF', padding: '2px 8px', borderRadius: '8px', boxShadow: '0 0 10px rgba(56, 189, 248, 0.6)' }}>
-                          🛡️ 방어 대기
-                        </span>
-                      )}
-                      {currentTurn === 'opponent' && !isCoinFlipping && (
-                        <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: '#EF4444', color: '#FFF', padding: '2px 8px', borderRadius: '8px' }}>
-                          ⚔️ 상대 차례
-                        </span>
-                      )}
+                      <span style={{ fontSize: '11px', fontWeight: '900', backgroundColor: oppReady ? '#10B981' : 'rgba(239, 68, 68, 0.16)', color: oppReady ? '#FFF' : '#EF4444', padding: '2px 8px', borderRadius: '8px' }}>
+                        {oppReady ? '✅ 선택 완료' : '⏳ 풀이/선택 중'}
+                      </span>
                       <span style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)' }}>{opponent.name}</span>
                     </div>
                     <div style={{ fontSize: '13px', fontWeight: '900', color: oppHp <= 20 ? '#EF4444' : '#F97316' }}>
@@ -1280,7 +1118,7 @@ export default function BattleHubPage() {
                     </div>
                   </div>
                   <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <div style={{ width: '50px', height: '50px', borderRadius: '50%', backgroundColor: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px', color: '#FFF', border: oppShield ? '3px solid #38BDF8' : currentTurn === 'opponent' ? '3px solid #F59E0B' : '2px solid #DC2626', boxShadow: oppShield ? '0 0 18px rgba(56, 189, 248, 0.7)' : currentTurn === 'opponent' ? '0 0 16px rgba(239, 68, 68, 0.6)' : 'none', overflow: 'hidden' }}>
+                    <div style={{ width: '50px', height: '50px', borderRadius: '50%', backgroundColor: '#EF4444', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '26px', color: '#FFF', border: oppReady ? '3px solid #10B981' : '2px solid #DC2626', overflow: 'hidden' }}>
                       {opponent.avatarUrl ? (
                         <img src={opponent.avatarUrl} alt={opponent.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       ) : (
@@ -1294,7 +1132,7 @@ export default function BattleHubPage() {
                 </div>
 
                 {/* Opponent HP Track */}
-                <div style={{ width: '100%', height: '18px', backgroundColor: 'rgba(15, 23, 42, 0.2)', borderRadius: '9999px', overflow: 'hidden', border: oppShield ? '2px solid #38BDF8' : '1.5px solid var(--border-color)' }}>
+                <div style={{ width: '100%', height: '18px', backgroundColor: 'rgba(15, 23, 42, 0.2)', borderRadius: '9999px', overflow: 'hidden', border: '1.5px solid var(--border-color)' }}>
                   <div
                     style={{
                       width: `${(oppHp / MAX_HP) * 100}%`,
@@ -1307,7 +1145,6 @@ export default function BattleHubPage() {
                   />
                 </div>
 
-                {/* Floating Effect on Opponent */}
                 {oppHitEffect && (
                   <div
                     key={oppHitEffect.key}
@@ -1330,287 +1167,293 @@ export default function BattleHubPage() {
               </div>
             </div>
 
-            {/* COIN FLIP FIRST ATTACKER ANNOUNCEMENT */}
-            {isCoinFlipping ? (
-              <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '2px solid #F59E0B', padding: '48px 32px', flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', boxShadow: 'var(--shadow-soft)' }}>
-                <div style={{ fontSize: '64px', marginBottom: '16px' }}>🎲</div>
-                <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '8px' }}>
-                  랜덤 선공 추첨 완료!
-                </div>
-                <h2 style={{ fontSize: '30px', fontWeight: '900', color: firstAttacker === 'user' ? '#10B981' : '#EF4444', margin: 0 }}>
-                  {firstAttacker === 'user'
-                    ? `⚔️ ${currentUser?.name}님이 먼저 공격합니다!`
-                    : `🛡️ ${opponent.name}님이 먼저 공격합니다!`}
-                </h2>
-              </div>
-            ) : (
-              /* ACTIVE COMBAT CARD */
+            {/* ACTIVE COMBAT CARD */}
+            <div
+              style={{
+                backgroundColor: 'var(--card-bg)',
+                borderRadius: '24px',
+                border: `2px solid ${
+                  roundPhase === 'choosing'
+                    ? '#F59E0B'
+                    : roundPhase === 'resolving'
+                    ? '#8B5CF6'
+                    : roundPhase === 'waiting_opponent'
+                    ? '#3B82F6'
+                    : '#10B981'
+                }`,
+                padding: '28px 32px',
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                boxShadow: 'var(--shadow-soft)',
+              }}
+            >
+              {/* Phase Banner */}
               <div
                 style={{
-                  backgroundColor: 'var(--card-bg)',
-                  borderRadius: '24px',
-                  border: `2px solid ${awaitingActionChoice ? '#F59E0B' : currentTurn === 'user' ? '#10B981' : '#EF4444'}`,
-                  padding: '28px 32px',
-                  flex: 1,
                   display: 'flex',
-                  flexDirection: 'column',
-                  boxShadow: 'var(--shadow-soft)',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  padding: '12px 18px',
+                  borderRadius: '14px',
+                  marginBottom: '20px',
+                  backgroundColor:
+                    roundPhase === 'choosing'
+                      ? 'rgba(245, 158, 11, 0.18)'
+                      : roundPhase === 'waiting_opponent'
+                      ? 'rgba(59, 130, 246, 0.16)'
+                      : roundPhase === 'resolving'
+                      ? 'rgba(139, 92, 246, 0.18)'
+                      : 'rgba(16, 185, 129, 0.16)',
+                  border: `1.5px solid ${
+                    roundPhase === 'choosing'
+                      ? '#F59E0B'
+                      : roundPhase === 'waiting_opponent'
+                      ? '#3B82F6'
+                      : roundPhase === 'resolving'
+                      ? '#8B5CF6'
+                      : '#10B981'
+                  }`,
                 }}
               >
-                {/* Turn Status Banner */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: '10px',
-                    padding: '12px 18px',
-                    borderRadius: '14px',
-                    marginBottom: '18px',
-                    backgroundColor: awaitingActionChoice
-                      ? 'rgba(245, 158, 11, 0.18)'
-                      : currentTurn === 'user'
-                      ? 'rgba(16, 185, 129, 0.16)'
-                      : 'rgba(239, 68, 68, 0.16)',
-                    border: `1.5px solid ${awaitingActionChoice ? '#F59E0B' : currentTurn === 'user' ? '#10B981' : '#EF4444'}`,
-                  }}
-                >
-                  <div style={{ fontSize: '15px', fontWeight: '900', color: awaitingActionChoice ? '#D97706' : currentTurn === 'user' ? '#059669' : '#DC2626' }}>
-                    {awaitingActionChoice
-                      ? '🎉 정답입니다! [공격] 또는 [방어] 행동을 선택하세요!'
-                      : currentTurn === 'user'
-                      ? '⚔️ 내 차례! 문제를 맞히면 [공격(15/30딜)] 또는 [방어]를 선택할 수 있습니다.'
-                      : `🛡️ 상대 차례! ${opponent.name}님이 문제를 풀고 있습니다...`}
-                  </div>
-                  <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)' }}>
-                    난이도: {currentQ.difficulty} · {currentQ.type === 'short-answer' ? '✍️ 주관식' : '🔘 객관식'}
-                  </span>
+                <div style={{ fontSize: '15px', fontWeight: '900', color: 'var(--text-main)' }}>
+                  {roundPhase === 'solving' && `⚔️ 라운드 ${roundNumber} · 문제를 맞히고 [공격] 또는 [방어]를 선택하세요! (양쪽 완료 시 진행)`}
+                  {roundPhase === 'choosing' && '🎉 정답입니다! [공격하기] 또는 [방어하기]를 선택해 확정하세요!'}
+                  {roundPhase === 'waiting_opponent' && `⏳ 내 선택 완료! ${opponent.name}님이 풀이 및 선택을 마치면 즉시 대결이 진행됩니다...`}
+                  {roundPhase === 'resolving' && `⚡ 라운드 ${roundNumber} 결과 공개!`}
                 </div>
+                <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-muted)' }}>
+                  난이도: {currentQ.difficulty} · {currentQ.type === 'short-answer' ? '✍️ 주관식' : '🔘 객관식'}
+                </span>
+              </div>
 
-                {/* Live Action Feed Banner */}
-                {lastAction && !awaitingActionChoice && (
+              {/* PHASE 1: SOLVING QUESTION */}
+              {roundPhase === 'solving' && (
+                <>
+                  <h2 style={{ fontSize: '21px', fontWeight: '800', color: 'var(--text-main)', lineHeight: '1.6', marginBottom: '24px' }}>
+                    {currentQ.question}
+                  </h2>
+
+                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                    {currentQ.type === 'short-answer' ? (
+                      <div style={{ display: 'flex', gap: '12px' }}>
+                        <input
+                          type="text"
+                          value={shortAnswerInput}
+                          onChange={(e) => setShortAnswerInput(e.target.value)}
+                          autoFocus
+                          placeholder="정답을 입력하세요!"
+                          style={{
+                            flex: 1,
+                            padding: '16px 20px',
+                            borderRadius: '16px',
+                            border: '2px solid var(--border-color)',
+                            fontSize: '18px',
+                            fontWeight: '700',
+                            backgroundColor: 'var(--input-bg)',
+                            color: 'var(--text-main)',
+                            outline: 'none',
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') handlePlayerAnswerSubmit(null);
+                          }}
+                        />
+                        <button
+                          onClick={() => handlePlayerAnswerSubmit(null)}
+                          style={{
+                            padding: '16px 28px',
+                            backgroundColor: '#10B981',
+                            color: '#FFF',
+                            border: 'none',
+                            borderRadius: '16px',
+                            fontSize: '18px',
+                            fontWeight: '900',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          제출
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
+                        {currentQ.options.map((opt, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => {
+                              setSelectedOption(idx);
+                              handlePlayerAnswerSubmit(idx);
+                            }}
+                            style={{
+                              padding: '18px 22px',
+                              borderRadius: '18px',
+                              border: `2.5px solid ${selectedOption === idx ? '#3B82F6' : 'var(--border-color)'}`,
+                              backgroundColor: 'var(--input-bg)',
+                              color: 'var(--text-main)',
+                              fontSize: '16px',
+                              fontWeight: '800',
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <span style={{ color: '#3B82F6', marginRight: '10px' }}>{idx + 1}.</span> {opt}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {/* PHASE 2: CHOOSING ATTACK vs DEFEND */}
+              {roundPhase === 'choosing' && (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px', padding: '12px 0' }}>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: '42px', marginBottom: '6px' }}>⚡</div>
+                    <h2 style={{ fontSize: '26px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 6px 0' }}>
+                      행동을 선택하세요!
+                    </h2>
+                    <p style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-muted)', margin: 0 }}>
+                      {oppReady
+                        ? `✅ ${opponent.name}님이 이미 선택을 마쳤습니다! 지금 선택하면 바로 라운드가 진행됩니다.`
+                        : `${opponent.name}님도 풀이/선택을 완료하면 두 행동이 동시에 실행됩니다.`}
+                    </p>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', width: '100%', maxWidth: '640px' }}>
+                    <button
+                      onClick={() => handleChooseAction('attack')}
+                      style={{
+                        padding: '28px 22px',
+                        borderRadius: '22px',
+                        backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                        border: '2.5px solid #FCA5A5',
+                        color: '#FFFFFF',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '8px',
+                        boxShadow: '0 10px 28px rgba(239, 68, 68, 0.4)',
+                      }}
+                    >
+                      <span style={{ fontSize: '42px' }}>⚔️</span>
+                      <span style={{ fontSize: '24px', fontWeight: '900' }}>{t.attackBtn}</span>
+                      <span style={{ fontSize: '13px', fontWeight: '700', opacity: 0.92 }}>
+                        15 데미지 (20% 치명타 30 데미지)
+                      </span>
+                    </button>
+
+                    <button
+                      onClick={() => handleChooseAction('defend')}
+                      style={{
+                        padding: '28px 22px',
+                        borderRadius: '22px',
+                        backgroundColor: 'rgba(14, 165, 233, 0.9)',
+                        border: '2.5px solid #7DD3FC',
+                        color: '#FFFFFF',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: '8px',
+                        boxShadow: '0 10px 28px rgba(14, 165, 233, 0.4)',
+                      }}
+                    >
+                      <span style={{ fontSize: '42px' }}>🛡️</span>
+                      <span style={{ fontSize: '24px', fontWeight: '900' }}>{t.defendBtn}</span>
+                      <span style={{ fontSize: '13px', fontWeight: '700', opacity: 0.92, textAlign: 'center' }}>
+                        상대가 공격 시 데미지 완전 무시<br />(상대가 방어/오답 시 소멸)
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* PHASE 3: WAITING FOR OPPONENT TO FINISH SOLVING & CHOOSING */}
+              {roundPhase === 'waiting_opponent' && userLockedAction && (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '16px', padding: '20px' }}>
+                  <div style={{ fontSize: '56px' }}>⏳</div>
+                  <h2 style={{ fontSize: '24px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>
+                    {opponent.name}님의 풀이 및 선택을 기다리는 중...
+                  </h2>
+                  <div style={{ padding: '12px 24px', borderRadius: '16px', backgroundColor: 'var(--input-bg)', border: '1.5px solid var(--border-color)', fontSize: '16px', fontWeight: '900', color: 'var(--text-main)' }}>
+                    내 확정 행동: <span style={{ color: userLockedAction.action === 'attack' ? '#EF4444' : userLockedAction.action === 'defend' ? '#0EA5E9' : '#94A3B8' }}>
+                      {userLockedAction.action === 'attack' ? '⚔️ 공격 준비 완료' : userLockedAction.action === 'defend' ? '🛡️ 방어 준비 완료' : '💨 오답 (행동 불가)'}
+                    </span>
+                  </div>
+                  {wrongAnswerReveal && (
+                    <div style={{ fontSize: '13px', fontWeight: '800', color: '#EF4444' }}>
+                      정답: {wrongAnswerReveal}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* PHASE 4: SIMULTANEOUS CLASH RESOLUTION */}
+              {roundPhase === 'resolving' && clashSummary && (
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px', padding: '12px' }}>
                   <div
-                    key={lastAction.id}
                     style={{
-                      marginBottom: '18px',
-                      padding: '12px 18px',
-                      borderRadius: '14px',
-                      backgroundColor: lastAction.wasBlocked || lastAction.action === 'defend'
-                        ? 'rgba(14, 165, 233, 0.2)'
-                        : lastAction.isCrit
-                        ? 'rgba(245, 158, 11, 0.22)'
-                        : lastAction.attacker === 'user' && lastAction.action === 'attack'
-                        ? 'rgba(16, 185, 129, 0.2)'
-                        : lastAction.attacker === 'opponent' && lastAction.action === 'attack'
-                        ? 'rgba(239, 68, 68, 0.2)'
-                        : 'rgba(148, 163, 184, 0.2)',
-                      border: `1.5px solid ${
-                        lastAction.wasBlocked || lastAction.action === 'defend'
-                          ? '#0EA5E9'
-                          : lastAction.isCrit
-                          ? '#F59E0B'
-                          : lastAction.attacker === 'user' && lastAction.action === 'attack'
-                          ? '#10B981'
-                          : lastAction.attacker === 'opponent' && lastAction.action === 'attack'
-                          ? '#EF4444'
-                          : '#94A3B8'
-                      }`,
-                      color: 'var(--text-main)',
+                      padding: '14px 24px',
+                      borderRadius: '16px',
+                      backgroundColor: 'rgba(139, 92, 246, 0.16)',
+                      border: '1.5px solid #8B5CF6',
+                      fontSize: '17px',
                       fontWeight: '900',
-                      fontSize: '15px',
+                      color: 'var(--text-main)',
                       textAlign: 'center',
                     }}
                   >
-                    {lastAction.message}
+                    {clashSummary.headline}
                   </div>
-                )}
 
-                {currentTurn === 'user' && awaitingActionChoice ? (
-                  /* ACTION CHOICE PANEL: ATTACK vs DEFEND */
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '20px', padding: '12px 0' }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: '42px', marginBottom: '6px' }}>⚡</div>
-                      <h2 style={{ fontSize: '26px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 6px 0' }}>
-                        행동을 선택하세요!
-                      </h2>
-                      <p style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-muted)', margin: 0 }}>
-                        {oppShield
-                          ? '⚠️ 상대가 [방어]를 대기 중입니다! 지금 공격하면 데미지가 무시됩니다.'
-                          : '공격으로 체력을 깎거나, 방어로 상대의 다음 턴 공격을 무효화하세요.'}
-                      </p>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px', width: '100%', maxWidth: '640px' }}>
-                      <button
-                        onClick={() => handleChooseAction('attack')}
-                        style={{
-                          padding: '28px 22px',
-                          borderRadius: '22px',
-                          backgroundColor: 'rgba(239, 68, 68, 0.9)',
-                          border: '2.5px solid #FCA5A5',
-                          color: '#FFFFFF',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '8px',
-                          boxShadow: '0 10px 28px rgba(239, 68, 68, 0.4)',
-                        }}
-                      >
-                        <span style={{ fontSize: '42px' }}>⚔️</span>
-                        <span style={{ fontSize: '24px', fontWeight: '900' }}>공격하기</span>
-                        <span style={{ fontSize: '13px', fontWeight: '700', opacity: 0.92 }}>
-                          즉시 15 데미지 (20% 치명타 30 데미지)
-                        </span>
-                      </button>
-
-                      <button
-                        onClick={() => handleChooseAction('defend')}
-                        style={{
-                          padding: '28px 22px',
-                          borderRadius: '22px',
-                          backgroundColor: 'rgba(14, 165, 233, 0.9)',
-                          border: '2.5px solid #7DD3FC',
-                          color: '#FFFFFF',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: '8px',
-                          boxShadow: '0 10px 28px rgba(14, 165, 233, 0.4)',
-                        }}
-                      >
-                        <span style={{ fontSize: '42px' }}>🛡️</span>
-                        <span style={{ fontSize: '24px', fontWeight: '900' }}>방어하기</span>
-                        <span style={{ fontSize: '13px', fontWeight: '700', opacity: 0.92, textAlign: 'center' }}>
-                          다음 턴 상대 공격 시 데미지 완전 무시<br />(상대가 방어/오답 시 소멸)
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                ) : currentTurn === 'user' ? (
-                  /* MY TURN: INTERACTIVE QUESTION */
-                  <>
-                    <h2 style={{ fontSize: '21px', fontWeight: '800', color: 'var(--text-main)', lineHeight: '1.6', marginBottom: '24px' }}>
-                      {currentQ.question}
-                    </h2>
-
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                      {currentQ.type === 'short-answer' ? (
-                        <div style={{ display: 'flex', gap: '12px' }}>
-                          <input
-                            type="text"
-                            value={shortAnswerInput}
-                            onChange={(e) => setShortAnswerInput(e.target.value)}
-                            disabled={isTurnResolving}
-                            autoFocus
-                            placeholder="정답을 입력하세요!"
-                            style={{
-                              flex: 1,
-                              padding: '16px 20px',
-                              borderRadius: '16px',
-                              border: '2px solid var(--border-color)',
-                              fontSize: '18px',
-                              fontWeight: '700',
-                              backgroundColor: 'var(--input-bg)',
-                              color: 'var(--text-main)',
-                              outline: 'none',
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') handlePlayerAnswerSubmit(null);
-                            }}
-                          />
-                          <button
-                            onClick={() => handlePlayerAnswerSubmit(null)}
-                            disabled={isTurnResolving}
-                            style={{
-                              padding: '16px 28px',
-                              backgroundColor: '#10B981',
-                              color: '#FFF',
-                              border: 'none',
-                              borderRadius: '16px',
-                              fontSize: '18px',
-                              fontWeight: '900',
-                              cursor: isTurnResolving ? 'default' : 'pointer',
-                            }}
-                          >
-                            제출
-                          </button>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '20px', width: '100%', maxWidth: '680px' }}>
+                    <div style={{ padding: '20px', borderRadius: '20px', backgroundColor: 'var(--input-bg)', border: '2px solid #3B82F6', textAlign: 'center' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                        {currentUser?.name} (나)
+                      </div>
+                      <div style={{ fontSize: '20px', fontWeight: '900', color: 'var(--text-main)' }}>
+                        {formatActionLabel(clashSummary.userAction)}
+                      </div>
+                      {clashSummary.userDamageTaken > 0 && (
+                        <div style={{ marginTop: '6px', fontSize: '14px', fontWeight: '900', color: '#EF4444' }}>
+                          피격 -{clashSummary.userDamageTaken} HP
                         </div>
-                      ) : (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px' }}>
-                          {currentQ.options.map((opt, idx) => {
-                            let bgColor = 'var(--input-bg)';
-                            let borderColor = 'var(--border-color)';
-                            let textColor = 'var(--text-main)';
-
-                            if (isTurnResolving) {
-                              if (idx === currentQ.answerIndex) {
-                                bgColor = '#D1FAE5';
-                                borderColor = '#10B981';
-                                textColor = '#065F46';
-                              } else if (idx === selectedOption) {
-                                bgColor = '#FEE2E2';
-                                borderColor = '#EF4444';
-                                textColor = '#991B1B';
-                              }
-                            }
-
-                            return (
-                              <button
-                                key={idx}
-                                onClick={() => {
-                                  if (isTurnResolving) return;
-                                  setSelectedOption(idx);
-                                  handlePlayerAnswerSubmit(idx);
-                                }}
-                                disabled={isTurnResolving}
-                                style={{
-                                  padding: '18px 22px',
-                                  borderRadius: '18px',
-                                  border: `2.5px solid ${borderColor}`,
-                                  backgroundColor: bgColor,
-                                  color: textColor,
-                                  fontSize: '16px',
-                                  fontWeight: '800',
-                                  textAlign: 'left',
-                                  cursor: isTurnResolving ? 'default' : 'pointer',
-                                  transition: 'all 0.15s ease',
-                                }}
-                              >
-                                <span style={{ color: '#3B82F6', marginRight: '10px' }}>{idx + 1}.</span> {opt}
-                              </button>
-                            );
-                          })}
+                      )}
+                      {clashSummary.userBlocked && (
+                        <div style={{ marginTop: '6px', fontSize: '14px', fontWeight: '900', color: '#0EA5E9' }}>
+                          🛡️ 데미지 0 (방어 성공!)
                         </div>
                       )}
                     </div>
-                  </>
-                ) : (
-                  /* OPPONENT TURN */
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '24px 12px', gap: '16px' }}>
-                    <div style={{ fontSize: '56px' }}>{opponent.avatarEmoji || '👧'}</div>
-                    <h3 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>
-                      {isTurnResolving
-                        ? '상대의 행동 결과를 확인 중...'
-                        : `${opponent.name}님이 문제를 푸는 중입니다...`}
-                    </h3>
-                    {userShield && (
-                      <div style={{ padding: '8px 16px', borderRadius: '12px', backgroundColor: 'rgba(14, 165, 233, 0.18)', border: '1.5px solid #0EA5E9', color: '#0284C7', fontWeight: '900', fontSize: '13px' }}>
-                        🛡️ 내 방어 활성화 중! 상대가 공격하면 데미지가 0으로 무효화됩니다.
+
+                    <div style={{ fontSize: '28px', fontWeight: '900', color: '#F59E0B' }}>VS</div>
+
+                    <div style={{ padding: '20px', borderRadius: '20px', backgroundColor: 'var(--input-bg)', border: '2px solid #EF4444', textAlign: 'center' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-muted)', marginBottom: '6px' }}>
+                        {opponent.name} (상대)
                       </div>
-                    )}
-                    <div style={{ maxWidth: '640px', width: '100%', padding: '18px 22px', borderRadius: '18px', backgroundColor: 'var(--input-bg)', border: '1.5px dashed var(--border-color)', color: 'var(--text-muted)', fontSize: '15px', fontWeight: '700', lineHeight: '1.6' }}>
-                      <div style={{ fontSize: '12px', fontWeight: '800', marginBottom: '6px', color: '#EF4444' }}>
-                        상대방 출제 문제
+                      <div style={{ fontSize: '20px', fontWeight: '900', color: 'var(--text-main)' }}>
+                        {formatActionLabel(clashSummary.oppAction)}
                       </div>
-                      {currentQ.question}
+                      {clashSummary.oppDamageTaken > 0 && (
+                        <div style={{ marginTop: '6px', fontSize: '14px', fontWeight: '900', color: '#10B981' }}>
+                          피해 -{clashSummary.oppDamageTaken} HP
+                        </div>
+                      )}
+                      {clashSummary.oppBlocked && (
+                        <div style={{ marginTop: '6px', fontSize: '14px', fontWeight: '900', color: '#0EA5E9' }}>
+                          🛡️ 데미지 0 (방어됨!)
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
         )}
 

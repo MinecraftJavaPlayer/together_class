@@ -19,6 +19,7 @@ import {
   leaveClassroom,
   getClassroomMembers,
   getAllUsers,
+  getUiText,
 } from '@dahamkke/shared';
 import { RankSVGIcon } from './RankSVGIcon';
 
@@ -84,6 +85,7 @@ export function SocialTabPanel({ currentUser, onUserUpdated }: SocialTabPanelPro
 
   const myFriendCode = currentUser.friendCode || generateProfileFriendCode(`${currentUser.id}_${currentUser.email}`);
   const isTeacher = currentUser.role === 'teacher';
+  const t = getUiText(currentUser);
 
   const refreshData = () => {
     const freshUser = getCurrentUser();
@@ -261,7 +263,7 @@ export function SocialTabPanel({ currentUser, onUserUpdated }: SocialTabPanelPro
             backdropFilter: 'blur(12px)',
           }}
         >
-          🤝 친구 ({friends.length})
+          🤝 {t.friendsTab} ({friends.length})
         </button>
         <button
           onClick={() => setSubView('class')}
@@ -278,7 +280,7 @@ export function SocialTabPanel({ currentUser, onUserUpdated }: SocialTabPanelPro
             backdropFilter: 'blur(12px)',
           }}
         >
-          🏫 학급 ({classrooms.length})
+          🏫 {t.classTab} ({classrooms.length})
         </button>
       </div>
 

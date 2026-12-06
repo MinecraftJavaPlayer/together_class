@@ -125,6 +125,15 @@ export const INITIAL_USERS: UserProfile[] = [
   },
 ];
 
+export function isGuestUser(user?: UserProfile | null): boolean {
+  if (!user) return true;
+  return (
+    user.id === 'guest' ||
+    user.id.startsWith('guest') ||
+    user.email === 'guest@dahamkke.kr'
+  );
+}
+
 export function isAllLearningCompleted(user: UserProfile): boolean {
   if (!user || !user.completedModules) return false;
   const m = user.completedModules;

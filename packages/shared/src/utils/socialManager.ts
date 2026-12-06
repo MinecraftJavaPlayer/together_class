@@ -86,6 +86,7 @@ export function updateUserProfileInfo(updates: {
   name?: string;
   avatarUrl?: string | null;
   avatarEmoji?: string;
+  nativeLang?: string;
 }): UserProfile {
   const user = getCurrentUser();
   const nextUser: UserProfile = {
@@ -94,6 +95,7 @@ export function updateUserProfileInfo(updates: {
     name: updates.name !== undefined && updates.name.trim() ? updates.name.trim() : user.name,
     avatarUrl: updates.avatarUrl === null ? undefined : updates.avatarUrl !== undefined ? updates.avatarUrl : user.avatarUrl,
     avatarEmoji: updates.avatarEmoji !== undefined ? updates.avatarEmoji : user.avatarEmoji,
+    nativeLang: updates.nativeLang !== undefined ? updates.nativeLang : user.nativeLang,
   };
   saveCurrentUser(nextUser);
 

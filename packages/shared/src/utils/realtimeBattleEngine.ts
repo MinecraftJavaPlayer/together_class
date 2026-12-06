@@ -13,6 +13,12 @@ export interface BattleRoomPlayer {
   avatarUrl?: string;
 }
 
+export interface RoundActionPayload {
+  action: 'attack' | 'defend' | 'miss';
+  isCrit: boolean;
+  damage: number; // 15 or 30 for attack, 0 otherwise
+}
+
 export interface RealtimeBattleRoom {
   roomId: string;
   isRanked: boolean;
@@ -25,6 +31,8 @@ export interface RealtimeBattleRoom {
   player2Hp: number;
   player1Shield?: boolean;
   player2Shield?: boolean;
+  player1RoundAction?: RoundActionPayload | null;
+  player2RoundAction?: RoundActionPayload | null;
   currentTurnPlayerId: string;
   player1AnsweredQ: boolean;
   player2AnsweredQ: boolean;
@@ -350,6 +358,85 @@ export function submitRealtimeTurnAttack(
     wasBlocked,
     room,
   });
+
+  return room;
+}
+
+/**
+ * Submit a Simultaneous Round Action (Wait until BOTH players finish solving + choosing!)
+ */
+export function submitRealtimeRoundAction(
+  roomId: string,
+  playerId: string,
+  payload: RoundActionPayload
+): RealtimeBattleRoom | null {
+  const rooms = getActiveBattleRooms();
+  const room = rooms.find((r) => r.roomId === roomId);
+  if (!room) return null;
+
+  const isPlayer1 = room.player1.id === playerId;
+  if (isPlayer1) {
+    room.player1RoundAction = payload;
+  } else if (room.player2 && room.player2.id === playerId) {
+    room.player2RoundAction = payload;
+  }
+
+  room.updatedAt = Date.now();
+
+  // Check if BOTH players have submitted their round action
+  if (room.player1RoundAction && room.player2RoundAction) {
+    const p1Act = room.player1RoundAction;
+    const p2Act = room.player2RoundAction;
+
+    // Resolve simultaneous clash
+    const p1Blocked = p2Act.action === 'attack' && p1Act.action === 'defend';
+    const p2Blocked = p1Act.action === 'attack' && p2Act.action === 'defend';
+
+    const p1DamageTaken = p2Act.action === 'attack' && !p1Blocked ? p2Act.damage : 0;
+    const p2DamageTaken = p1Act.action === 'attack' && !p2Blocked ? p1Act.damage : 0;
+
+    room.player1Hp = Math.max(0, (room.player1Hp ?? 100) - p1DamageTaken);
+    room.player2Hp = Math.max(0, (room.player2Hp ?? 100) - p2DamageTaken);
+
+    const resolvedP1 = { ...p1Act };
+    const resolvedP2 = { ...p2Act };
+
+    // Reset round actions & advance question index
+    room.player1RoundAction = null;
+    room.player2RoundAction = null;
+    room.currentQuestionIndex = (room.currentQuestionIndex + 1) % Math.max(1, room.questionIds.length);
+
+    let tieKoWinnerId: string | null = null;
+    if (room.player1Hp <= 0 && room.player2Hp <= 0) {
+      room.status = 'finished';
+      tieKoWinnerId = Math.random() < 0.5 ? room.player1.id : (room.player2?.id || room.player1.id);
+    } else if (room.player1Hp <= 0 || room.player2Hp <= 0) {
+      room.status = 'finished';
+    }
+
+    saveActiveBattleRooms(rooms);
+
+    broadcastBattleEvent({
+      type: 'ROUND_RESOLVED',
+      roomId,
+      p1Action: resolvedP1,
+      p2Action: resolvedP2,
+      p1DamageTaken,
+      p2DamageTaken,
+      p1Blocked,
+      p2Blocked,
+      tieKoWinnerId,
+      room,
+    });
+  } else {
+    saveActiveBattleRooms(rooms);
+    broadcastBattleEvent({
+      type: 'ROUND_PLAYER_READY',
+      roomId,
+      playerId,
+      room,
+    });
+  }
 
   return room;
 }

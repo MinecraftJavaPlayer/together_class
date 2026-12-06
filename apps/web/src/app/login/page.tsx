@@ -50,9 +50,9 @@ export default function WebLoginPage() {
     const guestUser = {
       id: 'guest',
       email: 'guest@dahamkke.kr',
-      name: '게스트 학생',
+      name: 'Guest',
       role: 'student' as const,
-      nativeLang: 'ko',
+      nativeLang: 'en',
       points: 0,
       completedModules: {
         translate: false,
@@ -65,7 +65,7 @@ export default function WebLoginPage() {
       seasonHistory: [],
     };
     saveCurrentUser(guestUser);
-    alert('👋 게스트 학생으로 로그인되었습니다.');
+    alert('👋 Logged in as Guest (English UI · Profile & Settings are disabled).');
     router.push('/');
   };
 

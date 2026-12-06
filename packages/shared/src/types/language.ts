@@ -1,4 +1,4 @@
-export type LanguageCode = 'ko' | 'ru' | 'zh' | 'vi' | 'uz' | 'kk';
+export type LanguageCode = 'ko' | 'en' | 'ru' | 'zh' | 'vi' | 'ja' | 'uz' | 'kk' | 'tl';
 
 export interface LanguageInfo {
   code: LanguageCode;

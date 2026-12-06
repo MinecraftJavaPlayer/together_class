@@ -11,49 +11,56 @@ import {
   SEASONS,
   SeasonType,
   APP_VERSION,
+  getUiText,
+  UserProfile,
 } from '@dahamkke/shared';
 
 export function SidebarNav() {
   const pathname = usePathname() || '/';
-  const currentUser = getCurrentUser();
-  const isQuizUnlocked = isAllLearningCompleted(currentUser);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(getCurrentUser());
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [currentSeasonKey, setCurrentSeasonKey] = useState<SeasonType>('autumn');
 
   useEffect(() => {
-    const updateSeason = () => {
-      const override = localStorage.getItem('dahamkke_season_override') as SeasonType | null;
-      if (override && ['spring', 'summer', 'autumn', 'winter'].includes(override)) {
-        setCurrentSeasonKey(override);
-      } else {
-        setCurrentSeasonKey(getCurrentSeason());
-      }
+    setCurrentUser(getCurrentUser());
+    setCurrentSeasonKey(getCurrentSeason());
+
+    const handleUserUpdate = () => {
+      setCurrentUser(getCurrentUser());
     };
-    updateSeason();
+    const updateSeason = () => {
+      setCurrentSeasonKey(getCurrentSeason());
+    };
+    window.addEventListener('dahamkke_user_updated', handleUserUpdate);
     window.addEventListener('dahamkke_season_changed', updateSeason);
-    return () => window.removeEventListener('dahamkke_season_changed', updateSeason);
+    return () => {
+      window.removeEventListener('dahamkke_user_updated', handleUserUpdate);
+      window.removeEventListener('dahamkke_season_changed', updateSeason);
+    };
   }, []);
 
+  const isQuizUnlocked = isAllLearningCompleted(currentUser);
+  const t = getUiText(currentUser);
   const activeSeasonConfig = SEASONS[currentSeasonKey] || SEASONS.autumn;
 
   const navItems = [
-    { href: '/', label: '🏠 홈 대시보드' },
-    { href: '/rank', label: '🏆 랭크 & 시즌', highlight: true, color: 'var(--nav-highlight-rank-text)', bg: 'var(--nav-highlight-rank-bg)' },
-    { href: '/battle', label: '⚔️ 온라인 퀴즈 대결', highlight: true, color: '#16A34A', bg: '#DCFCE7' },
+    { href: '/', label: `🏠 ${t.navHome}` },
+    { href: '/rank', label: `🏆 ${t.navRank}`, highlight: true, color: 'var(--nav-highlight-rank-text)', bg: 'var(--nav-highlight-rank-bg)' },
+    { href: '/battle', label: `⚔️ ${t.navBattle}`, highlight: true, color: '#16A34A', bg: '#DCFCE7' },
     {
       href: isQuizUnlocked ? '/quiz' : '/translate',
-      label: isQuizUnlocked ? '📝 10문항 평가' : '🔒 10문항 평가 (잠김)',
+      label: isQuizUnlocked ? `📝 ${t.navQuiz}` : `🔒 ${t.navQuizLocked}`,
       highlight: true,
       color: isQuizUnlocked ? 'var(--nav-highlight-quiz-text)' : '#94A3B8',
       bg: isQuizUnlocked ? 'var(--nav-highlight-quiz-bg)' : '#334155',
     },
-    { href: '/translate', label: '📷 교과서 번역' },
-    { href: '/interpret', label: '🎙️ 실시간 통역' },
-    { href: '/debate', label: '💬 토론 친구 (민준)' },
-    { href: '/persona', label: '🎭 인물 인터뷰' },
-    { href: '/dictation', label: '✍️ 받아쓰기' },
-    { href: '/notice', label: '📄 가정통신문' },
-    { href: '/records', label: '📚 학습 기록' },
+    { href: '/translate', label: `📷 ${t.navTranslate}` },
+    { href: '/interpret', label: `🎙️ ${t.navInterpret}` },
+    { href: '/debate', label: `💬 ${t.navDebate}` },
+    { href: '/persona', label: `🎭 ${t.navPersona}` },
+    { href: '/dictation', label: `✍️ ${t.navDictation}` },
+    { href: '/notice', label: `📄 ${t.navNotice}` },
+    { href: '/records', label: `📚 ${t.navRecords}` },
   ];
 
   return (
@@ -91,7 +98,7 @@ export function SidebarNav() {
             cursor: 'pointer',
           }}
         >
-          {isMobileMenuOpen ? '✕ 닫기' : '☰ 메뉴'}
+          {isMobileMenuOpen ? '✕' : '☰'}
         </button>
       </div>
 
@@ -144,11 +151,11 @@ export function SidebarNav() {
               boxSizing: 'border-box',
             }}
           >
-            {currentUser?.role === 'teacher' ? '👨‍🏫 교사 콘솔 (RAG)' : '🔒 교사 콘솔 (선생님 전용)'}
+            {currentUser?.role === 'teacher' ? `👨‍🏫 ${t.navTeacherConsole}` : `🔒 ${t.navTeacherConsoleLocked}`}
           </Link>
         </li>
 
-        {/* Real-time Season Wallpaper Badge */}
+        {/* Real-time Season Wallpaper & Version Badge */}
         <li style={{ listStyle: 'none', marginTop: '10px' }}>
           <div
             style={{
@@ -166,7 +173,7 @@ export function SidebarNav() {
               <span style={{ fontSize: '18px' }}>{activeSeasonConfig.icon}</span>
               <div>
                 <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-main)' }}>
-                  {activeSeasonConfig.name} 시즌 배경
+                  {activeSeasonConfig.name}
                 </div>
                 <div style={{ fontSize: '10px', fontWeight: '700', color: 'var(--text-muted)' }}>
                   {activeSeasonConfig.dateRange}
@@ -175,7 +182,7 @@ export function SidebarNav() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
               <span style={{ fontSize: '11px', fontWeight: '800', color: '#10B981', backgroundColor: '#ECFDF5', padding: '2px 6px', borderRadius: '6px' }}>
-                적용중
+                {t.seasonApplied}
               </span>
               <span style={{ fontSize: '10px', fontWeight: '900', color: '#6366F1', backgroundColor: 'rgba(99, 102, 241, 0.14)', padding: '1px 6px', borderRadius: '6px' }}>
                 {APP_VERSION}

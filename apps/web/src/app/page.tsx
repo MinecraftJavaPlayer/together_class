@@ -32,6 +32,11 @@ import {
   playPromoteSound,
   playDemoteSound,
   APP_VERSION,
+  isGuestUser,
+  getUiText,
+  LANGUAGE_LIST,
+  LanguageCode,
+  updateUserProfileInfo,
 } from '@dahamkke/shared';
 import { SidebarNav } from './components/SidebarNav';
 import { RankSVGIcon } from './components/RankSVGIcon';
@@ -70,7 +75,7 @@ export default function WebDashboard() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // In-Web preferences
-  const [preferredLang, setPreferredLang] = useState<'vi' | 'zh' | 'ru' | 'en' | 'ja' | 'tl'>('vi');
+  const [preferredLang, setPreferredLang] = useState<LanguageCode>('ko');
   const [timerMode, setTimerMode] = useState<'20' | '30' | '45'>('30');
   const [cacheCleaned, setCacheCleaned] = useState(false);
 
@@ -121,8 +126,7 @@ export default function WebDashboard() {
       setReducedMotion(savedMotion);
       const savedTts = (localStorage.getItem('dahamkke_tts_speed') as any) || '1.0';
       setTtsSpeed(savedTts);
-      const savedLang = (localStorage.getItem('dahamkke_pref_lang') as any) || 'vi';
-      setPreferredLang(savedLang);
+      setPreferredLang((cur.nativeLang as LanguageCode) || 'ko');
       const savedTimer = (localStorage.getItem('dahamkke_timer_mode') as any) || '30';
       setTimerMode(savedTimer);
     } catch (e) {}
@@ -219,6 +223,7 @@ export default function WebDashboard() {
       } else {
         document.documentElement.setAttribute('data-font-scale', scale);
       }
+      window.dispatchEvent(new CustomEvent('dahamkke_font_scale_changed', { detail: scale }));
     } catch (e) {}
   };
 
@@ -244,11 +249,15 @@ export default function WebDashboard() {
     }
   };
 
-  const handleChangePreferredLang = (lang: 'vi' | 'zh' | 'ru' | 'en' | 'ja' | 'tl') => {
+  const handleChangePreferredLang = (lang: LanguageCode) => {
     setPreferredLang(lang);
     try {
       localStorage.setItem('dahamkke_pref_lang', lang);
     } catch (e) {}
+    if (!isGuestUser(currentUser)) {
+      const updated = updateUserProfileInfo({ nativeLang: lang });
+      setCurrentUser(updated);
+    }
   };
 
   const handleChangeTimerMode = (mode: '20' | '30' | '45') => {
@@ -312,15 +321,17 @@ export default function WebDashboard() {
     alert(`✅ 계정 권한이 '${nextRole === 'teacher' ? '교사(선생님)' : '학생'}'(으)로 변경되었습니다!${nextRole === 'teacher' ? '\n👨‍🏫 이제 교사 콘솔에 접근할 수 있습니다.' : ''}`);
   };
 
+  const isGuest = isGuestUser(currentUser);
+  const t = getUiText(currentUser);
   const currentRank = currentUser ? getUserRank(currentUser) : UNRANKED_TIER;
   const isQuizUnlocked = currentUser ? isAllLearningCompleted(currentUser) : false;
 
   const tabs = [
-    { id: 'rank', label: '랭크' },
-    { id: 'learning', label: '학습' },
-    { id: 'records', label: '연습 & 기록' },
-    { id: 'social', label: '친구 & 학급' },
-    { id: 'settings', label: '설정' },
+    { id: 'rank', label: t.tabRank },
+    { id: 'learning', label: t.tabLearning },
+    { id: 'records', label: t.tabRecords },
+    { id: 'social', label: t.tabSocial },
+    { id: 'settings', label: isGuest ? `🔒 ${t.tabSettings}` : t.tabSettings },
   ];
 
   return (
@@ -337,10 +348,11 @@ export default function WebDashboard() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
               <div
                 onClick={() => {
+                  if (isGuest) return;
                   handleTabChange('settings');
                   setSettingsSubTab('profile');
                 }}
-                title="프로필 편집"
+                title={isGuest ? 'Guest Mode (Profile disabled)' : t.setProfile}
                 style={{
                   width: '52px',
                   height: '52px',
@@ -352,12 +364,13 @@ export default function WebDashboard() {
                   justifyContent: 'center',
                   fontSize: '28px',
                   overflow: 'hidden',
-                  cursor: 'pointer',
+                  cursor: isGuest ? 'default' : 'pointer',
                   flexShrink: 0,
+                  opacity: isGuest ? 0.85 : 1,
                 }}
               >
                 {currentUser?.avatarUrl ? (
-                  <img src={currentUser.avatarUrl} alt="프로필" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={currentUser.avatarUrl} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
                   currentUser?.avatarEmoji || '👦'
                 )}
@@ -371,16 +384,18 @@ export default function WebDashboard() {
 
             <div>
               <h1 className="header-title" style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '10px', margin: 0, wordBreak: 'keep-all', flexWrap: 'wrap' }}>
-                <span className="header-name-text" style={{ whiteSpace: 'nowrap' }}>{currentUser?.name ? currentUser.name.replace(/[()]/g, '') : '로딩 중...'}님 환영합니다!</span>
+                <span className="header-name-text" style={{ whiteSpace: 'nowrap' }}>
+                  {currentUser?.name ? currentUser.name.replace(/[()]/g, '') : '...'}{t.welcomeUserSuffix}
+                </span>
                 <span className="header-rank-badge" style={{ fontSize: '14px', fontWeight: '800', color: currentRank.color || 'var(--text-muted)', background: currentRank.bgColor || 'var(--card-bg)', border: `1px solid ${currentRank.color || 'var(--border-color)'}`, padding: '3px 10px', borderRadius: '10px', whiteSpace: 'nowrap' }}>
-                  {currentRank.tierGroup === 'unranked' ? '언랭크 (배치 미완료)' : `${currentRank.name} [${currentUser?.points ?? 0} pt]`}
+                  {currentRank.tierGroup === 'unranked' ? t.unrankedBadge : `${currentRank.name} [${currentUser?.points ?? 0} pt]`}
                 </span>
                 <span style={{ fontSize: '12px', fontWeight: '900', color: '#6366F1', backgroundColor: 'rgba(99, 102, 241, 0.16)', border: '1px solid rgba(99, 102, 241, 0.35)', padding: '2px 8px', borderRadius: '8px' }}>
                   {APP_VERSION}
                 </span>
               </h1>
               <p className="header-desc" style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-                언어 장벽 없이 자유롭게 학습하고, 1v1 턴제 퀴즈 랭크전에 도전해 랭크를 올려보세요.
+                {t.subWelcome}
               </p>
             </div>
           </div>
@@ -392,7 +407,7 @@ export default function WebDashboard() {
               className="logout-btn"
               style={{ backgroundColor: 'rgba(239, 68, 68, 0.25)', color: '#EF4444', border: '1px solid rgba(239, 68, 68, 0.4)', padding: '9px 16px', borderRadius: '12px', fontWeight: '800', fontSize: '13px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', backdropFilter: 'blur(8px)' }}
             >
-              🚪 로그아웃
+              🚪 {t.logout}
             </button>
           </div>
         </div>
@@ -477,7 +492,7 @@ export default function WebDashboard() {
                     </div>
                   </div>
 
-                  <h3 style={{ fontSize: '24px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>리더보드</h3>
+                  <h3 style={{ fontSize: '24px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>{t.leaderboard}</h3>
                 </div>
 
                 {/* 10-Question Quiz Card */}
@@ -529,7 +544,7 @@ export default function WebDashboard() {
                   </div>
 
                   <h3 style={{ fontSize: '24px', fontWeight: '900', color: 'var(--text-main)', margin: 0 }}>
-                    {isQuizUnlocked ? '10문항 평가' : '🔒 10문항 평가 (잠김)'}
+                    {isQuizUnlocked ? t.quizCard : `🔒 ${t.quizCardLocked}`}
                   </h3>
                 </div>
               </div>
@@ -567,7 +582,7 @@ export default function WebDashboard() {
                   e.currentTarget.style.transform = 'translateY(0)';
                 }}
               >
-                <span style={{ fontSize: '28px' }}>⚔️</span> 대결
+                <span style={{ fontSize: '28px' }}>⚔️</span> {t.battleBtn}
               </button>
             </div>
           )}
@@ -577,8 +592,8 @@ export default function WebDashboard() {
             <div className="tab-cards-grid learning-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '24px', flex: 1, maxHeight: '360px' }}>
               {[
                 {
-                  title: '교과서 번역',
-                  desc: '교과서 지문 OCR 텍스트 자동 번역',
+                  title: t.translateTitle,
+                  desc: t.translateDesc,
                   href: '/translate',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -589,8 +604,8 @@ export default function WebDashboard() {
                   )
                 },
                 {
-                  title: '실시간 통역',
-                  desc: '마이크를 통한 한-다국어 자동 통역',
+                  title: t.interpretTitle,
+                  desc: t.interpretDesc,
                   href: '/interpret',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -601,8 +616,8 @@ export default function WebDashboard() {
                   )
                 },
                 {
-                  title: '토론 친구',
-                  desc: 'AI 민준이와 함께 교과서 내용 토론하기',
+                  title: t.debateTitle,
+                  desc: t.debateDesc,
                   href: '/debate',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -613,8 +628,8 @@ export default function WebDashboard() {
                   )
                 },
                 {
-                  title: '인물 인터뷰',
-                  desc: '교과서 인물 및 직업군과의 AI 가상 대화',
+                  title: t.personaTitle,
+                  desc: t.personaDesc,
                   href: '/persona',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -663,8 +678,8 @@ export default function WebDashboard() {
             <div className="tab-cards-grid practice-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '24px', flex: 1, maxHeight: '360px' }}>
               {[
                 {
-                  title: '받아쓰기 연습',
-                  desc: '듣고 맞히는 한국어 단어 받아쓰기',
+                  title: t.dictationTitle,
+                  desc: t.dictationDesc,
                   href: '/dictation',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -675,8 +690,8 @@ export default function WebDashboard() {
                   )
                 },
                 {
-                  title: '가정통신문 번역',
-                  desc: '학교 안내문 번역 및 중요 내용 요약',
+                  title: t.noticeTitle,
+                  desc: t.noticeDesc,
                   href: '/notice',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -688,8 +703,8 @@ export default function WebDashboard() {
                   )
                 },
                 {
-                  title: '학습 기록 & 복습',
-                  desc: '번역/대화 기록 조회 및 복습 퀴즈',
+                  title: t.recordsTitle,
+                  desc: t.recordsDesc,
                   href: '/records',
                   icon: (
                     <div style={{ position: 'relative', width: '100px', height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '12px' }}>
@@ -745,19 +760,43 @@ export default function WebDashboard() {
             />
           )}
 
-          {/* TAB 5: 설정 (Settings - 프로필 / 비디오 / 오디오 / 인웹 / 버그제보 / 패치노트) */}
-          {activeTab === 'settings' && (
+          {/* TAB 5: 설정 (Locked for Guest Accounts!) */}
+          {activeTab === 'settings' && isGuest && (
+            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ backgroundColor: 'var(--card-bg)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', borderRadius: '28px', border: '2px solid var(--border-color)', padding: '48px 36px', maxWidth: '520px', width: '100%', textAlign: 'center', boxShadow: 'var(--shadow-soft)' }}>
+                <div style={{ fontSize: '58px', marginBottom: '14px' }}>🔒</div>
+                <h2 style={{ fontSize: '22px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 10px 0' }}>
+                  {t.guestLockTitle}
+                </h2>
+                <p style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-muted)', lineHeight: '1.6', margin: '0 0 26px 0' }}>
+                  {t.guestLockDesc}
+                </p>
+                <button
+                  onClick={() => {
+                    localStorage.removeItem('dahamkke_current_user');
+                    sessionStorage.removeItem('dahamkke_active_tab');
+                    router.push('/login');
+                  }}
+                  style={{ padding: '14px 28px', borderRadius: '16px', backgroundColor: '#3B82F6', color: '#FFFFFF', border: 'none', fontSize: '15px', fontWeight: '900', cursor: 'pointer', boxShadow: '0 6px 18px rgba(59, 130, 246, 0.35)' }}
+                >
+                  🔑 {t.goLoginBtn} ➔
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'settings' && !isGuest && (
             <div className="inner-scroll" style={{ display: 'flex', flexDirection: 'column', gap: '18px', flex: 1, minHeight: 0, overflowY: 'auto', paddingRight: '4px', paddingBottom: '24px' }}>
               
               {/* 6 Sub-category Pills */}
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', flexShrink: 0 }}>
                 {[
-                  { id: 'profile', label: '👤 프로필', color: '#06B6D4' },
-                  { id: 'video', label: '📹 비디오', color: '#3B82F6' },
-                  { id: 'audio', label: '🔊 오디오', color: '#10B981' },
-                  { id: 'inweb', label: '🌐 인웹', color: '#8B5CF6' },
-                  { id: 'bug', label: '🐛 버그제보', color: '#F97316' },
-                  { id: 'patch', label: '📜 패치노트', color: '#EC4899' },
+                  { id: 'profile', label: `👤 ${t.setProfile}`, color: '#06B6D4' },
+                  { id: 'video', label: `📹 ${t.setVideo}`, color: '#3B82F6' },
+                  { id: 'audio', label: `🔊 ${t.setAudio}`, color: '#10B981' },
+                  { id: 'inweb', label: `🌐 ${t.setInweb}`, color: '#8B5CF6' },
+                  { id: 'bug', label: `🐛 ${t.setBug}`, color: '#F97316' },
+                  { id: 'patch', label: `📜 ${t.setPatch}`, color: '#EC4899' },
                 ].map((sub) => {
                   const isSubActive = settingsSubTab === sub.id;
                   return (
@@ -803,10 +842,10 @@ export default function WebDashboard() {
                   <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '24px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', boxShadow: 'var(--shadow-soft)' }}>
                     <div>
                       <h3 style={{ fontSize: '20px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span>🌙</span> 화면 다크 모드
+                        <span>🌙</span> {t.darkModeTitle}
                       </h3>
                       <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-                        어두운 테마로 눈의 피로를 덜고 텍스트 집중도를 높입니다.
+                        {t.darkModeDesc}
                       </p>
                     </div>
                     <div
@@ -890,17 +929,17 @@ export default function WebDashboard() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
                       <div>
                         <h3 style={{ fontSize: '20px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span>🔤</span> 글자 크기 조절 (가독성 지원)
+                          <span>🔤</span> {t.fontScaleTitle}
                         </h3>
                         <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-                          초등학교 저학년 및 한국어 초급 다문화 학생을 위한 텍스트 크기 확대 기능입니다.
+                          {t.fontScaleDesc}
                         </p>
                       </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                         {[
-                          { scale: '100', label: '보통 (100%)' },
-                          { scale: '115', label: '크게 (112%)' },
-                          { scale: '130', label: '아주 크게 (124%)' },
+                          { scale: '100', label: t.fontNormal },
+                          { scale: '115', label: t.fontLarge },
+                          { scale: '130', label: t.fontXLarge },
                         ].map((f) => (
                           <button
                             key={f.scale}
@@ -1197,12 +1236,12 @@ export default function WebDashboard() {
               {/* 3. 인웹 (In-Web) */}
               {settingsSubTab === 'inweb' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {/* Profile Card */}
+                  {/* Profile Card (교사 계정 전환 / 로그아웃 실행 버튼 제거됨) */}
                   <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '24px 32px', boxShadow: 'var(--shadow-soft)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
                       <div>
                         <h3 style={{ fontSize: '20px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 12px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <span>👤</span> 내 프로필 정보
+                          <span>👤</span> {t.profileInfoTitle}
                         </h3>
                         <div style={{ fontSize: '14px', color: 'var(--text-main)', lineHeight: '2.0' }}>
                           <div><strong>이름:</strong> {currentUser.name ? currentUser.name.replace(/[()]/g, '') : ''}</div>
@@ -1215,21 +1254,6 @@ export default function WebDashboard() {
                           </div>
                           <div><strong>현재 등급:</strong> <span style={{ color: currentRank.color, fontWeight: '900' }}>{currentRank.name}</span> ({currentUser.points} pt)</div>
                         </div>
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <button
-                          onClick={handleToggleRole}
-                          style={{ backgroundColor: currentUser.role === 'teacher' ? '#3B82F6' : '#4F46E5', color: 'white', padding: '10px 18px', borderRadius: '12px', fontWeight: '800', border: 'none', cursor: 'pointer', fontSize: '13px', whiteSpace: 'nowrap' }}
-                        >
-                          {currentUser.role === 'teacher' ? '🎒 학생 계정으로 전환' : '👨‍🏫 교사 계정으로 전환'}
-                        </button>
-                        <button
-                          onClick={handleLogout}
-                          style={{ backgroundColor: '#EF4444', color: 'white', padding: '10px 18px', borderRadius: '12px', fontWeight: '800', border: 'none', cursor: 'pointer', fontSize: '13px', whiteSpace: 'nowrap' }}
-                        >
-                          🚪 로그아웃 실행
-                        </button>
                       </div>
                     </div>
 
@@ -1254,23 +1278,16 @@ export default function WebDashboard() {
                   <div style={{ backgroundColor: 'var(--card-bg)', borderRadius: '24px', border: '1.5px solid var(--border-color)', padding: '24px 32px', boxShadow: 'var(--shadow-soft)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
                     <div>
                       <h4 style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span>🌍</span> 기본 모국어 번역 설정
+                        <span>🌍</span> {t.nativeLangTitle}
                       </h4>
                       <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px 0' }}>
-                        교과서 지문 및 단어 번역 시 우선 적용할 기본 언어입니다.
+                        {t.nativeLangDesc}
                       </p>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        {[
-                          { code: 'vi', label: '🇻🇳 베트남어' },
-                          { code: 'zh', label: '🇨🇳 중국어' },
-                          { code: 'ru', label: '🇷🇺 러시아어' },
-                          { code: 'en', label: '🇺🇸 영어' },
-                          { code: 'ja', label: '🇯🇵 일본어' },
-                          { code: 'tl', label: '🇵🇭 필리핀어' },
-                        ].map((l) => (
+                        {LANGUAGE_LIST.map((l) => (
                           <button
                             key={l.code}
-                            onClick={() => handleChangePreferredLang(l.code as any)}
+                            onClick={() => handleChangePreferredLang(l.code)}
                             style={{
                               padding: '6px 12px',
                               borderRadius: '10px',
@@ -1282,7 +1299,7 @@ export default function WebDashboard() {
                               border: preferredLang === l.code ? '1.5px solid #8B5CF6' : '1.5px solid var(--border-color)',
                             }}
                           >
-                            {l.label}
+                            {l.flag} {l.nativeName}
                           </button>
                         ))}
                       </div>
@@ -1447,10 +1464,10 @@ export default function WebDashboard() {
                       <span style={{ fontSize: '13px', fontWeight: '700', color: '#10B981', backgroundColor: 'rgba(16, 185, 129, 0.15)', padding: '2px 8px', borderRadius: '6px' }}>현재 버전 ({APP_VERSION}) · 최신 업데이트</span>
                     </div>
                     {[
-                      { title: '⚔️ 1v1 턴제 배틀 공격/방어 전략 & 데미지 상향', items: ['기본 데미지 15 / 치명타(20% 확률) 데미지 30으로 상향', '정답 시 [공격하기] 또는 [방어하기] 선택 시스템 도입', '방어 선택 시 다음 턴 상대의 공격 데미지를 완전히 무시 (상대가 방어를 선택하거나 오답 시 저장된 방어 소멸)', '학생 계정에서 랭크 테스트 버튼 숨김 처리'] },
-                      { title: '🏆 마스터 & 그랜드마스터 티어 정비', items: ['브론즈 1 ~ 익스퍼트 3 전 구간 300pt 균일 폭 적용', '마스터: 5400pt 이상 (5400 ~ MAX)', '그랜드마스터: 마스터(5400pt+) 중 상위 TOP 5에게 부여'] },
-                      { title: '🤝 친구 & 학급 탭 신설 + 프로필 설정 추가', items: ['메인 대시보드에 [친구 & 학급] 탭 추가', '선생님 계정 전용 학급 생성 (랜덤 고유 숫자 6자리 코드 발급) 및 학급 사진/이름 수정 지원', '학생 계정은 숫자 6자리 학급 코드로 간편 입장', '프로필 고유 코드(숫자+문자)로 친구 추가 및 실시간 접속/학습/배틀 상태 확인', '설정 내 [프로필] 탭 신설 — 프로필 사진 업로드 및 닉네임 변경 지원'] },
-                      { title: '🔒 사계절 자동 배경 & 모바일 안정화', items: ['실제 달력 날짜에 따른 사계절 배경 자동 고정 및 모바일 탭 전환 배경 흔들림 원천 차단'] },
+                      { title: '⚔️ 1v1 동시 공방전 & 제한시간 1:30 개편 (v3)', items: ['1v1 대결 제한시간을 1분 30초(1:30)로 확대', '상대와 내가 모두 문제를 풀고 [공격/방어] 선택까지 완료한 후 라운드가 동시에 진행되도록 개선', '설정 → 인웹 기본 모국어 선택에 🇰🇷 한국어 추가 (총 9개 언어 UI 실시간 전환)'] },
+                      { title: '🌐 다국어 UI 자동 전환 & 게스트 영어 모드 (v2)', items: ['게스트 로그인 시 전체 UI가 영어(English)로 표시되며 프로필 및 설정 접근이 제한됨', '일반 로그인 시 가입/설정한 모국어로 UI 글자 실시간 전환', '설정 → 비디오의 글자 크기 조절(100% / 115% / 130%)이 모든 페이지의 실제 텍스트에 즉시 반영되도록 개선', '설정 → 인웹에서 교사 계정 전환 및 로그아웃 실행 버튼 제거'] },
+                      { title: '⚔️ 1v1 턴제 배틀 공격/방어 전략 & 데미지 상향 (v1)', items: ['기본 데미지 15 / 치명타(20% 확률) 데미지 30으로 상향', '정답 시 [공격하기] 또는 [방어하기] 선택 시스템 도입', '마스터: 5400pt 이상 · 그랜드마스터: 마스터 중 상위 TOP 5'] },
+                      { title: '🤝 친구 & 학급 탭 신설 + 프로필 설정 추가', items: ['선생님 전용 학급 생성 (숫자 6자리 코드), 학급 이름/사진 변경, 학생 입장 지원', '프로필 고유 코드(숫자+문자)로 친구 추가 및 실시간 상태 확인'] },
                     ].map((sec) => (
                       <div key={sec.title} style={{ marginBottom: '18px' }}>
                         <div style={{ fontSize: '16px', fontWeight: '900', color: 'var(--text-main)', marginBottom: '8px' }}>{sec.title}</div>
