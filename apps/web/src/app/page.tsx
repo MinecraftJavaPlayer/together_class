@@ -31,6 +31,9 @@ import {
   playWrongSound,
   playPromoteSound,
   playDemoteSound,
+  playBattleAttackHitSound,
+  playBattleDefendSuccessSound,
+  playBattleDefendFailSound,
   APP_VERSION,
   PATCH_NOTES_HISTORY,
   isGuestUser,
@@ -1229,6 +1232,24 @@ export default function WebDashboard() {
                         style={{ padding: '8px 16px', borderRadius: '12px', backgroundColor: 'rgba(245, 158, 11, 0.15)', border: '1.5px solid #F59E0B', color: '#F59E0B', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
                       >
                         ⬇️ 강등 효과음
+                      </button>
+                      <button
+                        onClick={() => playBattleAttackHitSound()}
+                        style={{ padding: '8px 16px', borderRadius: '12px', backgroundColor: 'rgba(239, 68, 68, 0.15)', border: '1.5px solid #EF4444', color: '#EF4444', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
+                      >
+                        ⚔️ 배틀 공격 성공음
+                      </button>
+                      <button
+                        onClick={() => playBattleDefendSuccessSound()}
+                        style={{ padding: '8px 16px', borderRadius: '12px', backgroundColor: 'rgba(14, 165, 233, 0.15)', border: '1.5px solid #0EA5E9', color: '#0EA5E9', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
+                      >
+                        🛡️ 배틀 방어 성공음
+                      </button>
+                      <button
+                        onClick={() => playBattleDefendFailSound()}
+                        style={{ padding: '8px 16px', borderRadius: '12px', backgroundColor: 'rgba(148, 163, 184, 0.18)', border: '1.5px solid #94A3B8', color: 'var(--text-main)', fontWeight: '800', fontSize: '13px', cursor: 'pointer' }}
+                      >
+                        💨 배틀 방어 실패음
                       </button>
                     </div>
                   </div>

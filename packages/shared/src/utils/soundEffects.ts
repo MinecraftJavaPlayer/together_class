@@ -130,6 +130,9 @@ export function unlockAudio(): void {
     '/sounds/wrong.mp3',
     '/sounds/demote.mp3',
     '/sounds/promote.mp3',
+    '/sounds/battle_attack_hit.mp3',
+    '/sounds/battle_defend_success.mp3',
+    '/sounds/battle_defend_fail.mp3',
   ].forEach((url) => {
     try {
       const a = new Audio(url);
@@ -172,4 +175,28 @@ export function playDemoteSound(): void {
 export function playPromoteSound(): void {
   if (typeof window === 'undefined' || isRankMuted) return;
   playAudioFile('/sounds/promote.mp3', 1.0).catch(() => {});
+}
+
+/**
+ * 1v1 배틀 공격 성공 효과음 (1번 효과음 - battle_attack_hit.mp3)
+ */
+export function playBattleAttackHitSound(): void {
+  if (typeof window === 'undefined' || isQuizMuted) return;
+  playAudioFile('/sounds/battle_attack_hit.mp3', 1.0).catch(() => {});
+}
+
+/**
+ * 1v1 배틀 방어 성공 효과음 (2번 효과음 - battle_defend_success.mp3)
+ */
+export function playBattleDefendSuccessSound(): void {
+  if (typeof window === 'undefined' || isQuizMuted) return;
+  playAudioFile('/sounds/battle_defend_success.mp3', 1.0).catch(() => {});
+}
+
+/**
+ * 1v1 배틀 방어 실패 효과음 (3번 효과음 - battle_defend_fail.mp3)
+ */
+export function playBattleDefendFailSound(): void {
+  if (typeof window === 'undefined' || isQuizMuted) return;
+  playAudioFile('/sounds/battle_defend_fail.mp3', 1.0).catch(() => {});
 }

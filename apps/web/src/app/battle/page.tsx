@@ -15,6 +15,9 @@ import {
   playClickSound,
   playCorrectSound,
   playWrongSound,
+  playBattleAttackHitSound,
+  playBattleDefendSuccessSound,
+  playBattleDefendFailSound,
   UserProfile,
   RankTier,
   RANK_TIERS,
@@ -293,10 +296,17 @@ export default function BattleHubPage() {
         });
       }
 
-      // Sound feedback
-      if (oppDamageTaken > 0 || userBlocked) {
-        playCorrectSound();
-      } else if (userDamageTaken > 0) {
+      // Battle Clash Sound Feedback:
+      // 1) 공격 성공 -> 1번 효과음 (battle_attack_hit.mp3)
+      // 2) 방어 성공 -> 2번 효과음 (battle_defend_success.mp3)
+      // 3) 방어 실패 -> 3번 효과음 (battle_defend_fail.mp3)
+      if (uAct.action === 'attack' && oppDamageTaken > 0) {
+        playBattleAttackHitSound();
+      } else if (uAct.action === 'defend' && userBlocked) {
+        playBattleDefendSuccessSound();
+      } else if (uAct.action === 'defend' && !userBlocked) {
+        playBattleDefendFailSound();
+      } else if (userDamageTaken > 0 || oppBlocked) {
         playWrongSound();
       }
 

@@ -1,7 +1,7 @@
 /**
- * App version counter — starts at v1 and increments by 1 on each conversation update (v1 -> v2 -> v3 -> v4 ...).
+ * App version counter — starts at v1 and increments by 1 on each conversation update (v1 -> v2 -> v3 -> v4 -> v5 ...).
  */
-export const APP_VERSION_NUMBER = 4;
+export const APP_VERSION_NUMBER = 5;
 export const APP_VERSION = `v${APP_VERSION_NUMBER}`;
 
 export interface PatchNoteSection {
@@ -19,9 +19,25 @@ export interface PatchNoteRelease {
 
 export const PATCH_NOTES_HISTORY: PatchNoteRelease[] = [
   {
-    version: 'v4',
+    version: 'v5',
     badge: '현재 버전 · 최신 업데이트',
     isLatest: true,
+    summary: '1v1 배틀 전용 효과음 3종 추가 (공격 성공 / 방어 성공 / 방어 실패)',
+    sections: [
+      {
+        title: '🔊 1v1 배틀 전용 전투 효과음 3종 적용',
+        items: [
+          '1v1 대결에서 공격에 성공하면 전용 공격 명중 효과음(1번) 재생',
+          '1v1 대결에서 방어에 성공하면 전용 방어 성공 효과음(2번) 재생',
+          '1v1 대결에서 방어에 실패(상대 미공격으로 방어 소멸)하면 전용 방어 실패 효과음(3번) 재생',
+          '설정 → 오디오 탭에서도 배틀 전용 효과음 3종 미리듣기 지원',
+        ],
+      },
+    ],
+  },
+  {
+    version: 'v4',
+    badge: '이전 버전',
     summary: '모든 이전 버전 패치노트 히스토리 아카이브 추가 및 버전별 필터 지원',
     sections: [
       {
